@@ -148,6 +148,17 @@ async function refreshStorage() {
   $('storage').textContent = `Your storage: ${fmtBytes(s.usedBytes)} of ${fmtBytes(s.quotaBytes)} · Server free space: ${fmtBytes(s.freeBytes)}`;
 }
 
+let clipVideo = null;
+const toSec = (t) => { const p = String(t).trim().split(':').map(Number); return p.some((n) => !Number.isFinite(n)) ? NaN : p.reduce((a, n) => a * 60 + n, 0); };
+$('clip-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); $('clip-error').textContent = '';
+  const f = new FormData(e.target);
+  try {
+    await api('POST', `/api/videos/${clipVideo.id}/clip`, { start: toSec(f.get('start')), duration: Number(f.get('duration')), vertical: f.get('vertical') === 'on' });
+    closeDlg('dlg-clip'); await refresh();
+  } catch (err) { $('clip-error').textContent = err.message; }
+});
+
 async function refreshVideos() {
   const { videos } = await api('GET', '/api/videos');
   videoCache = videos;
@@ -155,9 +166,11 @@ async function refreshVideos() {
   const cls = { uploading: 'starting', processing: 'starting', ready: 'live', failed: 'error' };
   $('video-list').replaceChildren(...videos.map((v) => el('li', {},
     el('div', { class: 'grow' }, v.title,
-      el('div', { class: 'sub' }, [fmtBytes(v.expected_size), fmtDur(v.duration), v.width ? `${v.width}x${v.height}` : ''].filter(Boolean).join(' · ')),
+      el('div', { class: 'sub' }, [fmtBytes(v.size || v.expected_size), fmtDur(v.duration), v.width ? `${v.width}x${v.height}` : ''].filter(Boolean).join(' · ')),
       v.error ? el('div', { class: 'sub err-text' }, v.error) : ''),
     el('span', { class: `badge ${cls[v.status]}` }, label[v.status]),
+    v.status === 'ready' ? el('button', { class: 'ghost', onclick: () => { clipVideo = v; $('clip-title').textContent = `${v.title} (${fmtDur(v.duration)})`; $('clip-error').textContent = ''; $('dlg-clip').showModal(); } }, 'Make clip') : '',
+    v.status === 'ready' ? el('a', { class: 'btnlink', href: `/api/videos/${v.id}/download` }, 'Download') : '',
     el('button', { class: 'danger', ...(v.status === 'processing' || v.in_use ? { disabled: '' } : {}),
       onclick: async () => {
         if (!confirm(`Delete "${v.title}"?`)) return;

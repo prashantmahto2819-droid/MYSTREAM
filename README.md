@@ -278,3 +278,6 @@ Browsers get credentials that expire after 6 hours; the relay refuses to forward
 - **Q&A**: viewers on an event page can send questions. Host: Events -> "Q&A and polls" shows them; in the studio, Chat panel -> "Start event Q&A" puts new questions in the chat list so **Show** displays them on the stream.
 - **Polls**: Events -> "Q&A and polls" -> start a poll (2-6 options). Viewers vote once per browser on the event page and see the results. Starting a new poll closes the previous one.
 - **Attendance**: "Attendance list" (CSV) shows for each registered person whether they opened the page near/after the start and how many minutes they kept it open. Meetings have their own **Attendance** CSV (name, joined, left, minutes).
+
+## Clips and video download
+Videos & schedule -> **Make clip** on any ready video: start time, length (3-180 s) and optional **vertical 9:16** (centre crop, 720x1280) for Shorts / Reels. The clip appears in the list; **Download** saves any ready video to your computer. One clip is made at a time.

@@ -64,6 +64,15 @@ export function convertArgs(input, output, hasAudio, fps = 0) {
   return args;
 }
 
+/** Cuts a short clip (re-encoded, 2 s keyframes). vertical = centre-cropped 9:16 at 720x1280 for Shorts / Reels. */
+export function clipArgs(input, output, start, duration, vertical = false) {
+  return ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-ss', String(start), '-i', input, '-t', String(duration),
+    '-map', '0:v:0', '-map', '0:a:0?',
+    '-vf', vertical ? "crop='min(iw,ih*9/16)':ih,scale=720:1280,setsar=1" : 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-force_key_frames', 'expr:gte(t,n_forced*2)',
+    '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-movflags', '+faststart', '-f', 'mp4', output];
+}
+
 /**
  * After the upload finishes: probe the file, re-encode only if needed
  * (one at a time, so the server stays responsive), then mark it ready.

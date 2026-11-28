@@ -423,6 +423,17 @@
         </form>
         <ul id="el-polls" class="list"></ul>
 </div></dialog>
+  <dialog class="modal" id="dlg-clip"><div class="modal-head"><h2>Make a clip</h2><button class="ghost" data-close aria-label="Close">&times;</button></div><div class="modal-body">
+<form id="clip-form" class="stack">
+          <p id="clip-title" class="muted"></p>
+          <label>Start at (minutes:seconds) <input name="start" value="0:00" required pattern="[0-9:]+"></label>
+          <label>Length in seconds (3 to 180) <input name="duration" type="number" min="3" max="180" value="30" required></label>
+          <label class="switch"><input type="checkbox" name="vertical"> Vertical 9:16 (Shorts / Reels), centre crop</label>
+          <button type="submit">Create clip</button>
+          <p class="sub">The clip appears in this list in a minute. Then Download it or schedule it.</p>
+          <p id="clip-error" class="error"></p>
+        </form>
+</div></dialog>
   <dialog class="modal" id="dlg-meeting"><div class="modal-head"><h2>New meeting</h2><button class="ghost" data-close aria-label="Close">&times;</button></div><div class="modal-body">
 <form id="meeting-form" class="stack">
           <label>Meeting name <input name="title" maxlength="100" required></label>
@@ -507,7 +518,7 @@
 </div><div class="modal-foot"><button class="ghost" data-close>Close</button><button id="oauth-save">Save</button><button id="oauth-go" class="hidden">Connect now</button></div></dialog>
   <div id="toasts" popover="manual"></div>
   </div>
-  <script src="/app.js?v=21" type="module"></script>
+  <script src="/app.js?v=22" type="module"></script>
   <script src="/studio.js?v=20" type="module"></script>
   <script src="/nav.js?v=13" type="module"></script>
 </body>

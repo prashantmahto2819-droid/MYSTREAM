@@ -3,6 +3,7 @@ import { summarize } from './analytics.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawn as nodeSpawn } from 'node:child_process';
 import os from 'node:os';
 import { attachStudio } from './studio.js';
 import { attachLiveRec } from './liverec.js';
@@ -14,7 +15,7 @@ import { loadConfig } from './config.js';
 import { openDb } from './db.js';
 import { makeVault, hashPassword, verifyPassword, randomToken, safeEqual, sha256 } from './crypto.js';
 import { RelayManager } from './relay.js';
-import { VideoProcessor, VIDEO_EXTS } from './media.js';
+import { VideoProcessor, VIDEO_EXTS , clipArgs } from './media.js';
 import { SchedulePlayer } from './player.js';
 import { Notifier } from './notify.js';
 import { Recorder } from './recorder.js';
@@ -575,6 +576,51 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
     store.addActivity(user.id, 'video_uploaded', v.title);
     processor?.enqueue(v.id);
     send(res, 200, { ok: true });
+  });
+
+  route('GET', '/api/videos/:id/download', async (_req, res, { user, params }) => {
+    const v = ownedVideo(user, params.id);
+    if (v.status !== 'ready' || !fs.existsSync(v.file_path)) throw new HttpError(409, 'This video is not ready');
+    const safe = v.title.replace(/[^\w .-]/g, '_').slice(0, 60) || 'video';
+    res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': fs.statSync(v.file_path).size, 'content-disposition': `attachment; filename="${safe}.${v.ext}"`, 'cache-control': 'no-store' });
+    fs.createReadStream(v.file_path).pipe(res);
+  });
+
+  // Cut a short clip out of a ready video (optionally vertical 9:16 for Shorts / Reels). One at a time.
+  let clipBusy = false;
+  route('POST', '/api/videos/:id/clip', async (req, res, { user, params }) => {
+    const v = ownedVideo(user, params.id);
+    if (v.status !== 'ready') throw new HttpError(409, 'This video is not ready');
+    const b = await readJson(req);
+    const start = Number(b.start); const duration = Number(b.duration);
+    if (!Number.isFinite(start) || start < 0 || start >= (v.duration || 0)) throw new HttpError(400, 'Start time is outside the video');
+    if (!Number.isFinite(duration) || duration < 3 || duration > 180) throw new HttpError(400, 'Clip length must be 3 to 180 seconds');
+    if (clipBusy) throw new HttpError(409, 'Another clip is being made. Try again in a minute.');
+    if (store.storageUsed(user.id) >= cfg.userQuotaBytes) throw new HttpError(400, 'Your storage quota is full. Delete old videos first.');
+    if (freeBytes() - cfg.diskReserveBytes < 512 * 1024 * 1024) throw new HttpError(507, 'Not enough free disk space on the server');
+    const dir = path.join(cfg.dataDir, 'videos', String(v.user_id));
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${crypto.randomUUID()}.mp4`);
+    const title = `${v.title.slice(0, 60)} (clip${b.vertical ? ', vertical' : ''})`;
+    const id = store.createVideo({ userId: v.user_id, title, filePath: file, ext: 'mp4', expectedSize: 0 });
+    store.updateVideo(id, { status: 'processing' });
+    clipBusy = true;
+    const fail = (msg) => { clipBusy = false; fs.rmSync(file, { force: true }); store.updateVideo(id, { status: 'failed', error: String(msg).slice(0, 300) }); };
+    try {
+      const p = (spawn || nodeSpawn)(cfg.ffmpegBin, clipArgs(v.file_path, file, start, Math.min(duration, v.duration - start), !!b.vertical), { stdio: ['ignore', 'ignore', 'pipe'] });
+      let err = '';
+      p.stderr?.on('data', (c) => { err = (err + c).slice(-400); });
+      p.on('error', (e) => fail(e.message));
+      p.on('close', (code) => {
+        if (!clipBusy) return;
+        if (code !== 0 || !fs.existsSync(file)) return fail(err.trim().split('\n').pop() || `ffmpeg exited with ${code}`);
+        clipBusy = false;
+        store.updateVideo(id, { size: fs.statSync(file).size });
+        store.addActivity(user.id, 'clip_created', title);
+        processor?.enqueue?.(id);
+      });
+    } catch (e) { fail(e.message); }
+    send(res, 202, { id });
   });
 
   route('DELETE', '/api/videos/:id', async (_req, res, { user, params }) => {
