@@ -106,6 +106,35 @@ CREATE TABLE IF NOT EXISTS registrations (
   phone TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL DEFAULT (strftime('%s','now') * 1000)
 );
+CREATE TABLE IF NOT EXISTS meeting_attendance (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  host INTEGER NOT NULL DEFAULT 0,
+  joined_at INTEGER NOT NULL,
+  left_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS event_questions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  text TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS event_polls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  question TEXT NOT NULL,
+  options TEXT NOT NULL,
+  open INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS event_votes (
+  poll_id INTEGER NOT NULL REFERENCES event_polls(id) ON DELETE CASCADE,
+  voter TEXT NOT NULL,
+  choice INTEGER NOT NULL,
+  PRIMARY KEY (poll_id, voter)
+);
 CREATE TABLE IF NOT EXISTS activity (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts TEXT NOT NULL DEFAULT (datetime('now')),
@@ -128,6 +157,11 @@ export function openDb(dir) {
   const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!cols.includes('phone')) db.exec("ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
   if (!cols.includes('record')) db.exec('ALTER TABLE users ADD COLUMN record INTEGER NOT NULL DEFAULT 0');
+  const rcols = db.prepare('PRAGMA table_info(registrations)').all().map((c) => c.name);
+  if (!rcols.includes('token')) db.exec("ALTER TABLE registrations ADD COLUMN token TEXT NOT NULL DEFAULT ''");
+  if (!rcols.includes('first_seen')) db.exec('ALTER TABLE registrations ADD COLUMN first_seen INTEGER');
+  if (!rcols.includes('last_ping')) db.exec('ALTER TABLE registrations ADD COLUMN last_ping INTEGER');
+  if (!rcols.includes('minutes')) db.exec('ALTER TABLE registrations ADD COLUMN minutes INTEGER NOT NULL DEFAULT 0');
   const mcols = db.prepare('PRAGMA table_info(meetings)').all().map((c) => c.name);
   if (!mcols.includes('passcode_hash')) db.exec("ALTER TABLE meetings ADD COLUMN passcode_hash TEXT NOT NULL DEFAULT ''");
   if (!mcols.includes('waiting')) db.exec('ALTER TABLE meetings ADD COLUMN waiting INTEGER NOT NULL DEFAULT 0');
@@ -354,6 +388,9 @@ function makeStore(db) {
     getMeeting: (id) => q('SELECT * FROM meetings WHERE id = ?').get(id),
     getMeetingBySlug: (slug) => q('SELECT * FROM meetings WHERE slug = ?').get(slug),
     listMeetings: (userId) => (userId == null ? q('SELECT * FROM meetings ORDER BY id DESC LIMIT 100').all() : q('SELECT * FROM meetings WHERE user_id = ? ORDER BY id DESC LIMIT 100').all(userId)),
+    addMeetingAttendance: ({ meetingId, name, host, now }) => Number(q('INSERT INTO meeting_attendance (meeting_id,name,host,joined_at) VALUES (?,?,?,?)').run(meetingId, name, host ? 1 : 0, now).lastInsertRowid),
+    endMeetingAttendance: (id, now) => q('UPDATE meeting_attendance SET left_at = ? WHERE id = ? AND left_at IS NULL').run(now, id),
+    listMeetingAttendance: (meetingId) => q('SELECT name,host,joined_at,left_at FROM meeting_attendance WHERE meeting_id = ? ORDER BY id DESC LIMIT 2000').all(meetingId),
     deleteMeeting: (id) => q('DELETE FROM meetings WHERE id = ?').run(id),
 
     // ---- events (public watch pages) ----
@@ -374,10 +411,34 @@ function makeStore(db) {
     deleteEvent: (id) => q('DELETE FROM events WHERE id = ?').run(id),
     listEventsToRemind: (now) => q('SELECT * FROM events WHERE reminded = 0 AND start_at > ? AND start_at - remind_minutes * 60000 <= ?').all(now, now),
     markEventReminded: (id) => q('UPDATE events SET reminded = 1 WHERE id = ?').run(id),
-    addRegistration: ({ eventId, name, email, phone }) => Number(q('INSERT INTO registrations (event_id,name,email,phone) VALUES (?,?,?,?)').run(eventId, name, email, phone).lastInsertRowid),
+    addRegistration: ({ eventId, name, email, phone, token = '' }) => Number(q('INSERT INTO registrations (event_id,name,email,phone,token) VALUES (?,?,?,?,?)').run(eventId, name, email, phone, token).lastInsertRowid),
+    /** Attendance heartbeat from the watch page: one call per minute adds one watched minute. */
+    pingRegistration(eventId, token, now) {
+      if (!token) return false;
+      const r = q('SELECT id, first_seen, last_ping FROM registrations WHERE event_id = ? AND token = ?').get(eventId, token);
+      if (!r) return false;
+      if (!r.first_seen) q('UPDATE registrations SET first_seen = ?, last_ping = ? WHERE id = ?').run(now, now, r.id);
+      else if (now - (r.last_ping || 0) >= 50000) q('UPDATE registrations SET minutes = minutes + 1, last_ping = ? WHERE id = ?').run(now, r.id);
+      return true;
+    },
+    getRegistrationByToken: (eventId, token) => (token ? q('SELECT id,name FROM registrations WHERE event_id = ? AND token = ?').get(eventId, token) : undefined),
+    addQuestion: ({ eventId, name, text, now }) => Number(q('INSERT INTO event_questions (event_id,name,text,created_at) VALUES (?,?,?,?)').run(eventId, name, text, now).lastInsertRowid),
+    listQuestions: (eventId, after = 0) => q('SELECT id,name,text,created_at FROM event_questions WHERE event_id = ? AND id > ? ORDER BY id LIMIT 500').all(eventId, after),
+    countQuestions: (eventId) => q('SELECT COUNT(*) AS n FROM event_questions WHERE event_id = ?').get(eventId).n,
+    deleteQuestion: (eventId, id) => q('DELETE FROM event_questions WHERE event_id = ? AND id = ?').run(eventId, id),
+    createPoll({ eventId, question, options, now }) {
+      q('UPDATE event_polls SET open = 0 WHERE event_id = ?').run(eventId);
+      return Number(q('INSERT INTO event_polls (event_id,question,options,created_at) VALUES (?,?,?,?)').run(eventId, question, JSON.stringify(options), now).lastInsertRowid);
+    },
+    closePoll: (eventId, id) => q('UPDATE event_polls SET open = 0 WHERE event_id = ? AND id = ?').run(eventId, id),
+    latestPoll: (eventId) => q('SELECT * FROM event_polls WHERE event_id = ? ORDER BY id DESC LIMIT 1').get(eventId),
+    getPoll: (id) => q('SELECT * FROM event_polls WHERE id = ?').get(id),
+    listPolls: (eventId) => q('SELECT * FROM event_polls WHERE event_id = ? ORDER BY id DESC LIMIT 50').all(eventId),
+    vote: (pollId, voter, choice) => q('INSERT OR IGNORE INTO event_votes (poll_id,voter,choice) VALUES (?,?,?)').run(pollId, voter, choice).changes > 0,
+    pollCounts: (pollId) => q('SELECT choice, COUNT(*) AS n FROM event_votes WHERE poll_id = ? GROUP BY choice').all(pollId),
     countRegistrations: (eventId) => q('SELECT COUNT(*) AS n FROM registrations WHERE event_id = ?').get(eventId).n,
     hasRegistration: (eventId, email, phone) => !!q('SELECT 1 FROM registrations WHERE event_id = ? AND ((? != \'\' AND email = ?) OR (? != \'\' AND phone = ?))').get(eventId, email, email, phone, phone),
-    listRegistrations: (eventId) => q('SELECT id,name,email,phone,created_at FROM registrations WHERE event_id = ? ORDER BY id').all(eventId),
+    listRegistrations: (eventId) => q('SELECT id,name,email,phone,created_at,first_seen,minutes FROM registrations WHERE event_id = ? ORDER BY id').all(eventId),
 
     getSetting: (key) => q('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null,
     setSetting: (key, value) => q('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, value),

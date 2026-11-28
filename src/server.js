@@ -755,7 +755,7 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
   route('GET', '/api/events/:id/registrations.csv', async (_req, res, { user, params }) => {
     const e = ownedEvent(user, params.id);
     const cell = (v) => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
-    const rows = [['Name', 'Email', 'Phone', 'Registered at'], ...store.listRegistrations(e.id).map((r) => [r.name, r.email, r.phone, new Date(r.created_at).toISOString()])];
+    const rows = [['Name', 'Email', 'Phone', 'Registered at', 'Attended', 'First seen', 'Minutes watched'], ...store.listRegistrations(e.id).map((r) => [r.name, r.email, r.phone, new Date(r.created_at).toISOString(), r.first_seen ? 'yes' : 'no', r.first_seen ? new Date(r.first_seen).toISOString() : '', r.minutes || 0])];
     send(res, 200, rows.map((r) => r.map(cell).join(',')).join('\n'), { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="registrations-${e.slug}.csv"` });
   }, {});
 
@@ -812,10 +812,89 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
     if (!email && !phone) throw new HttpError(400, 'Please enter your email or phone');
     if (store.hasRegistration(e.id, email, phone)) return send(res, 200, { ok: true, already: true });
     if (store.countRegistrations(e.id) >= 5000) throw new HttpError(400, 'Registrations are full');
-    store.addRegistration({ eventId: e.id, name, email, phone });
-    send(res, 201, { ok: true });
+    const token = crypto.randomBytes(16).toString('hex');
+    store.addRegistration({ eventId: e.id, name, email, phone, token });
+    send(res, 201, { ok: true, token });
   }, { auth: false });
 
+
+  // ---------- events: attendance, questions, polls ----------
+  const hits = new Map(); // "bucket|ip" -> timestamps
+  const limit = (bucket, req, max) => {
+    const k = `${bucket}|${clientIp(req)}`; const t = Date.now();
+    const h = (hits.get(k) || []).filter((x) => t - x < 3600000);
+    if (h.length >= max) throw new HttpError(429, 'Too many requests. Try later.');
+    h.push(t); hits.set(k, h); if (hits.size > 20000) hits.clear();
+  };
+  const publicEvent = (slug) => { const e = store.getEventBySlug(slug); if (!e) throw new HttpError(404, 'Event not found'); return e; };
+  const pollView = (p) => {
+    if (!p) return null;
+    const options = JSON.parse(p.options); const counts = options.map(() => 0);
+    for (const c of store.pollCounts(p.id)) if (counts[c.choice] !== undefined) counts[c.choice] = c.n;
+    return { id: p.id, question: p.question, options, counts, total: counts.reduce((a, b) => a + b, 0), open: !!p.open };
+  };
+  route('POST', '/api/public/event/:slug/ping', async (req, res, { params }) => {
+    const e = publicEvent(params.slug);
+    const b = await readJson(req);
+    const ok = Date.now() >= e.start_at - 10 * 60000 && store.pingRegistration(e.id, String(b.token || '').slice(0, 64), Date.now());
+    send(res, 200, { ok: !!ok });
+  }, { auth: false });
+  route('POST', '/api/public/event/:slug/questions', async (req, res, { params }) => {
+    const e = publicEvent(params.slug);
+    limit('q', req, 15);
+    const b = await readJson(req);
+    const text = clean(b.text, 300);
+    if (!text) throw new HttpError(400, 'Write your question');
+    const reg = store.getRegistrationByToken(e.id, String(b.token || '').slice(0, 64));
+    const name = reg?.name || clean(b.name, 60) || 'Viewer';
+    if (store.countQuestions(e.id) >= 1000) throw new HttpError(400, 'The question box is full');
+    store.addQuestion({ eventId: e.id, name, text, now: Date.now() });
+    send(res, 201, { ok: true });
+  }, { auth: false });
+  route('GET', '/api/public/event/:slug/poll', async (_req, res, { params }) => {
+    const e = publicEvent(params.slug);
+    send(res, 200, { poll: pollView(store.latestPoll(e.id)) });
+  }, { auth: false });
+  route('POST', '/api/public/event/:slug/poll/vote', async (req, res, { params }) => {
+    const e = publicEvent(params.slug);
+    limit('v', req, 60);
+    const b = await readJson(req);
+    const p = store.getPoll(Number(b.poll));
+    if (!p || p.event_id !== e.id) throw new HttpError(404, 'Poll not found');
+    if (!p.open) throw new HttpError(409, 'This poll is closed');
+    const choice = Number(b.choice); const voter = String(b.voter || '');
+    if (!Number.isInteger(choice) || choice < 0 || choice >= JSON.parse(p.options).length) throw new HttpError(400, 'Pick one of the options');
+    if (!/^[a-z0-9]{12,40}$/i.test(voter)) throw new HttpError(400, 'Invalid vote');
+    store.vote(p.id, voter, choice);
+    send(res, 200, { poll: pollView(p) });
+  }, { auth: false });
+  route('GET', '/api/events/:id/questions', async (req, res, { user, params }) => {
+    const e = ownedEvent(user, params.id);
+    send(res, 200, store.listQuestions(e.id, Number(new URL(req.url, 'http://x').searchParams.get('after')) || 0));
+  });
+  route('DELETE', '/api/events/:id/questions/:qid', async (_req, res, { user, params }) => {
+    const e = ownedEvent(user, params.id);
+    store.deleteQuestion(e.id, Number(params.qid));
+    send(res, 200, { ok: true });
+  });
+  route('GET', '/api/events/:id/polls', async (_req, res, { user, params }) => {
+    const e = ownedEvent(user, params.id);
+    send(res, 200, store.listPolls(e.id).map(pollView));
+  });
+  route('POST', '/api/events/:id/polls', async (req, res, { user, params }) => {
+    const e = ownedEvent(user, params.id);
+    const b = await readJson(req);
+    const question = clean(b.question, 200);
+    const options = (Array.isArray(b.options) ? b.options : []).map((o) => clean(o, 80)).filter(Boolean).slice(0, 6);
+    if (!question || options.length < 2) throw new HttpError(400, 'A poll needs a question and at least 2 options');
+    const id = store.createPoll({ eventId: e.id, question, options, now: Date.now() });
+    send(res, 201, pollView(store.getPoll(id)));
+  });
+  route('POST', '/api/events/:id/polls/:pid/close', async (_req, res, { user, params }) => {
+    const e = ownedEvent(user, params.id);
+    store.closePoll(e.id, Number(params.pid));
+    send(res, 200, { ok: true });
+  });
 
   // ---------- meetings ----------
   let meetingsApi = null;
@@ -846,6 +925,12 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
     meetingsApi?.close(m.slug);
     store.deleteMeeting(m.id);
     send(res, 200, { ok: true });
+  });
+  route('GET', '/api/meetings/:id/attendance.csv', async (_req, res, { user, params }) => {
+    const m = ownedMeeting(user, params.id);
+    const cell = (v) => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
+    const rows = [['Name', 'Host', 'Joined', 'Left', 'Minutes'], ...store.listMeetingAttendance(m.id).map((a) => [a.name, a.host ? 'yes' : '', new Date(a.joined_at).toISOString(), a.left_at ? new Date(a.left_at).toISOString() : '', a.left_at ? Math.round((a.left_at - a.joined_at) / 60000) : ''])];
+    send(res, 200, rows.map((r) => r.map(cell).join(',')).join('\n'), { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="meeting-${m.slug}-attendance.csv"` });
   });
   route('GET', '/api/public/meeting/:slug', async (_req, res, { params }) => {
     const m = store.getMeetingBySlug(params.slug);

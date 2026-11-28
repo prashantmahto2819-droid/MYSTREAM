@@ -83,6 +83,7 @@ export function attachMeetings(server, { store, parseCookies, clientIp = (req) =
 
     const admit = () => {
       room.waiting.delete(id); me.admitted = true; room.people.set(id, me);
+      try { me.att = store.addMeetingAttendance?.({ meetingId: meeting.id, name, host: isHost, now: now() }); } catch { /* attendance is optional */ }
       if (isHost) room.hostPresent = true;
       sendObj(socket, { type: 'welcome', id, host: isHost, title: meeting.title, locked: room.locked, peers: roster(room).filter((p) => p.id !== id),
         waiting: isHost ? [...room.waiting].map(([wid, w]) => ({ id: wid, name: w.name })) : [] });
@@ -127,6 +128,7 @@ export function attachMeetings(server, { store, parseCookies, clientIp = (req) =
       if (room.waiting.get(id) === me) { room.waiting.delete(id); hosts(room, { type: 'knock-gone', id }); }
       else if (room.people.get(id) === me) {
         room.people.delete(id);
+        try { if (me.att) store.endMeetingAttendance(me.att, now()); } catch { /* ignore */ }
         if (me.host) room.hostPresent = [...room.people.values()].some((p) => p.host);
         all(room, { type: 'left', id });
       }

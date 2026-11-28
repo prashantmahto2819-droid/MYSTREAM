@@ -310,6 +310,36 @@ $('schedule-form').addEventListener('submit', async (e) => {
   } catch (err) { $('sched-error').textContent = err.message; }
 });
 
+// ---- Event Q&A and polls (host side) ----
+let elEvent = null; let elTimer = 0;
+async function refreshEventLive() {
+  if (!elEvent || !$('dlg-eventlive').open) { clearInterval(elTimer); elTimer = 0; return; }
+  try {
+    const [qs, polls] = await Promise.all([api('GET', `/api/events/${elEvent.id}/questions`), api('GET', `/api/events/${elEvent.id}/polls`)]);
+    $('el-questions').replaceChildren(...qs.slice().reverse().map((x) => el('li', {},
+      el('div', { class: 'grow' }, x.text, el('div', { class: 'sub' }, `${x.name} · ${new Date(x.created_at).toLocaleTimeString()}`)),
+      el('button', { class: 'ghost', onclick: async () => { await api('DELETE', `/api/events/${elEvent.id}/questions/${x.id}`).catch(() => {}); refreshEventLive(); } }, 'Remove'))));
+    $('el-q-empty').classList.toggle('hidden', qs.length > 0);
+    $('el-polls').replaceChildren(...polls.map((p) => el('li', {},
+      el('div', { class: 'grow' }, p.question, ...p.options.map((o, i) => el('div', { class: 'sub' }, `${o}: ${p.counts[i]}${p.total ? ` (${Math.round((p.counts[i] / p.total) * 100)}%)` : ''}`))),
+      el('span', { class: `badge ${p.open ? 'live' : ''}` }, p.open ? 'Open' : 'Closed'),
+      p.open ? el('button', { class: 'ghost', onclick: async () => { await api('POST', `/api/events/${elEvent.id}/polls/${p.id}/close`).catch(() => {}); refreshEventLive(); } }, 'Close') : '')));
+  } catch { /* keep the last view */ }
+}
+function openEventLive(e) {
+  elEvent = e; $('el-title').textContent = `Q&A and polls: ${e.title}`; $('el-error').textContent = '';
+  $('dlg-eventlive').showModal(); refreshEventLive();
+  clearInterval(elTimer); elTimer = setInterval(refreshEventLive, 5000);
+}
+$('el-poll-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault(); $('el-error').textContent = '';
+  const f = new FormData(ev.target);
+  try {
+    await api('POST', `/api/events/${elEvent.id}/polls`, { question: f.get('question'), options: String(f.get('options')).split('\n') });
+    ev.target.reset(); refreshEventLive();
+  } catch (err) { $('el-error').textContent = err.message; }
+});
+
 // ---- Meetings ----
 async function refreshMeetings() {
   const list = await api('GET', '/api/meetings');
@@ -321,6 +351,7 @@ async function refreshMeetings() {
         el('div', { class: 'sub' }, `${url}${m.has_code ? ' · passcode' : ''}${m.waiting ? ' · waiting room' : ''}`)),
       el('a', { class: 'btnlink', href: m.path, target: '_blank', rel: 'noopener' }, m.live ? 'Open room' : 'Start meeting'),
       el('button', { class: 'ghost', onclick: async (ev) => { try { await navigator.clipboard.writeText(url); ev.target.textContent = 'Copied'; setTimeout(() => { ev.target.textContent = 'Copy link'; }, 1200); } catch { prompt('Copy this link', url); } } }, 'Copy link'),
+      el('a', { class: 'btnlink', href: `/api/meetings/${m.id}/attendance.csv` }, 'Attendance'),
       el('button', { class: 'danger', onclick: async () => { if (!confirm(`Delete "${m.title}"? People inside are disconnected.`)) return; try { await api('DELETE', `/api/meetings/${m.id}`); await refreshMeetings(); } catch (err) { alert(err.message); } } }, 'Delete'));
   }));
   $('meeting-empty').classList.toggle('hidden', list.length > 0);
@@ -375,7 +406,8 @@ async function refreshEvents() {
         el('div', { class: 'sub' }, url)),
       el('button', { class: 'ghost', onclick: async (ev) => { try { await navigator.clipboard.writeText(url); ev.target.textContent = 'Copied'; setTimeout(() => { ev.target.textContent = 'Copy link'; }, 1200); } catch { prompt('Copy this link', url); } } }, 'Copy link'),
       el('button', { class: 'ghost', onclick: () => { const link = prompt('Live link (YouTube / Twitch / Facebook)', ''); if (link === null) return; api('PUT', `/api/events/${e.id}`, { embed_url: link, title: e.title, description: e.description, start_at: e.start_at, ask_phone: e.ask_phone, remind_minutes: e.remind_minutes }).then(refreshEvents).catch((err) => alert(err.message)); } }, 'Set live link'),
-      el('a', { class: 'btnlink', href: `/api/events/${e.id}/registrations.csv` }, 'Download list'),
+      el('button', { class: 'ghost', onclick: () => openEventLive(e) }, 'Q&A and polls'),
+      el('a', { class: 'btnlink', href: `/api/events/${e.id}/registrations.csv` }, 'Attendance list'),
       el('button', { class: 'danger', onclick: async () => { if (!confirm(`Delete "${e.title}"?`)) return; try { await api('DELETE', `/api/events/${e.id}`); await refreshEvents(); } catch (err) { alert(err.message); } } }, 'Delete'));
   }));
   $('event-empty').classList.toggle('hidden', list.length > 0);

@@ -273,3 +273,8 @@ Browsers get credentials that expire after 6 hours; the relay refuses to forward
 ## Server-side meeting recording and view-only members
 - When the host presses **Record** in a meeting, the server also keeps its own copy as it is recorded (Matroska, copy mode). It appears under **Recordings** even if the host's tab closes. The browser copy (Download / Save to Videos) still works.
 - Team: a member can be **Viewer** (view-only): they can open the dashboard but cannot go live, record, or change anything. Settings -> Team -> "Make view-only" / "Allow going live".
+
+## Webinar tools: Q&A, polls, attendance
+- **Q&A**: viewers on an event page can send questions. Host: Events -> "Q&A and polls" shows them; in the studio, Chat panel -> "Start event Q&A" puts new questions in the chat list so **Show** displays them on the stream.
+- **Polls**: Events -> "Q&A and polls" -> start a poll (2-6 options). Viewers vote once per browser on the event page and see the results. Starting a new poll closes the previous one.
+- **Attendance**: "Attendance list" (CSV) shows for each registered person whether they opened the page near/after the start and how many minutes they kept it open. Meetings have their own **Attendance** CSV (name, joined, left, minutes).

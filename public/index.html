@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Vivid Stream</title>
-  <link rel="stylesheet" href="/style.css?v=17">
+  <link rel="stylesheet" href="/style.css?v=18">
 </head>
 <body>
   <main id="login" class="card narrow hidden">
@@ -210,6 +210,7 @@
 <section class="panel" data-panelbody="chat">
             <h3>Live chat</h3>
             <p class="muted">Read chat from YouTube and Twitch here and press Show to put a message on the stream. Facebook chat is not available.</p>
+                    <div class="row"><select id="chat-event"></select><button id="chat-event-go" class="ghost">Start event Q&amp;A</button></div>
                     <div class="row"><select id="chat-yt"></select><button id="chat-yt-go" class="ghost">Start YouTube chat</button><input id="chat-twitch" placeholder="Twitch channel" maxlength="25"><button id="chat-twitch-go" class="ghost">Start Twitch chat</button></div>
                     <label>Hide messages with these words (comma separated) <input id="chat-block" maxlength="300" placeholder="spam, link, abuse words"></label>
                     <label class="switch"><input type="checkbox" id="chat-auto"> Auto-show new messages on the stream, one by one</label>
@@ -409,6 +410,19 @@
           <p id="sched-error" class="error"></p>
         </form>
 </div></dialog>
+  <dialog class="modal" id="dlg-eventlive"><div class="modal-head"><h2 id="el-title">Q&amp;A and polls</h2><button class="ghost" data-close aria-label="Close">&times;</button></div><div class="modal-body">
+        <h3>Questions from viewers</h3>
+        <ul id="el-questions" class="list scroll"></ul>
+        <p id="el-q-empty" class="muted">No questions yet.</p>
+        <h3>Poll</h3>
+        <form id="el-poll-form" class="stack">
+          <label>Question <input name="question" maxlength="200" required></label>
+          <label>Options (one per line, 2 to 6) <textarea name="options" rows="3" required></textarea></label>
+          <button type="submit">Start poll (closes the previous one)</button>
+          <p id="el-error" class="error"></p>
+        </form>
+        <ul id="el-polls" class="list"></ul>
+</div></dialog>
   <dialog class="modal" id="dlg-meeting"><div class="modal-head"><h2>New meeting</h2><button class="ghost" data-close aria-label="Close">&times;</button></div><div class="modal-body">
 <form id="meeting-form" class="stack">
           <label>Meeting name <input name="title" maxlength="100" required></label>
@@ -493,8 +507,8 @@
 </div><div class="modal-foot"><button class="ghost" data-close>Close</button><button id="oauth-save">Save</button><button id="oauth-go" class="hidden">Connect now</button></div></dialog>
   <div id="toasts" popover="manual"></div>
   </div>
-  <script src="/app.js?v=20" type="module"></script>
-  <script src="/studio.js?v=19" type="module"></script>
+  <script src="/app.js?v=21" type="module"></script>
+  <script src="/studio.js?v=20" type="module"></script>
   <script src="/nav.js?v=13" type="module"></script>
 </body>
 </html>

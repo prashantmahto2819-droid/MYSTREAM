@@ -129,3 +129,46 @@ test('calendar file and admin-only backup', async () => {
   assert.equal(b.status, 200);
   assert.equal(Buffer.from(await b.arrayBuffer()).subarray(0, 15).toString(), 'SQLite format 3');
 });
+
+test('events: attendance pings, questions and polls', async () => {
+  const t = await boot(); const c = t.cookie(t.uid); const o = t.cookie(t.other);
+  const mk = (await t.call('POST', '/api/events', { cookie: c, body: { title: 'W', start_at: Date.now() + 60_000 } })).json;
+  const slug = mk.slug; const pub = `/api/public/event/${slug}`;
+  const reg = await t.call('POST', `${pub}/register`, { body: { name: 'Ravi', email: 'r@x.com' } });
+  assert.match(reg.json.token, /^[0-9a-f]{32}$/);
+  assert.equal((await t.call('POST', `${pub}/ping`, { body: { token: 'nope' } })).json.ok, false);
+  assert.equal((await t.call('POST', `${pub}/ping`, { body: { token: reg.json.token } })).json.ok, true);
+  assert.equal(t.store.pingRegistration(mk.id, reg.json.token, Date.now() + 61_000), true);
+  t.store.pingRegistration(mk.id, reg.json.token, Date.now() + 70_000); // too soon: not counted twice
+  const csv = await t.call('GET', `/api/events/${mk.id}/registrations.csv`, { cookie: c });
+  assert.match(csv.text, /"Attended","First seen","Minutes watched"/); assert.match(csv.text, /"yes","[^"]+","1"/);
+
+  assert.equal((await t.call('POST', `${pub}/questions`, { body: { text: '' } })).status, 400);
+  assert.equal((await t.call('POST', `${pub}/questions`, { body: { text: 'Kab shuru hoga?', token: reg.json.token, name: 'Fake' } })).status, 201);
+  assert.equal((await t.call('POST', `${pub}/questions`, { body: { text: 'Second', name: 'Sita' } })).status, 201);
+  const qs = (await t.call('GET', `/api/events/${mk.id}/questions`, { cookie: c })).json;
+  assert.deepEqual(qs.map((q) => q.name), ['Ravi', 'Sita']);
+  assert.equal((await t.call('GET', `/api/events/${mk.id}/questions?after=${qs[0].id}`, { cookie: c })).json.length, 1);
+  assert.equal((await t.call('GET', `/api/events/${mk.id}/questions`, { cookie: o })).status, 404);
+  assert.equal((await t.call('GET', `/api/events/${mk.id}/questions`)).status, 401);
+  await t.call('DELETE', `/api/events/${mk.id}/questions/${qs[0].id}`, { cookie: c });
+  assert.equal((await t.call('GET', `/api/events/${mk.id}/questions`, { cookie: c })).json.length, 1);
+
+  assert.equal((await t.call('GET', `${pub}/poll`)).json.poll, null);
+  assert.equal((await t.call('POST', `/api/events/${mk.id}/polls`, { cookie: c, body: { question: 'Q', options: ['only'] } })).status, 400);
+  assert.equal((await t.call('POST', `/api/events/${mk.id}/polls`, { cookie: o, body: { question: 'Q', options: ['a', 'b'] } })).status, 404);
+  const p1 = (await t.call('POST', `/api/events/${mk.id}/polls`, { cookie: c, body: { question: 'Chai ya coffee?', options: ['Chai', ' Coffee ', ''] } })).json;
+  assert.deepEqual(p1.options, ['Chai', 'Coffee']);
+  const v = (voter, choice) => t.call('POST', `${pub}/poll/vote`, { body: { poll: p1.id, choice, voter } });
+  assert.equal((await v('aaaaaaaaaaaa1', 0)).status, 200);
+  assert.equal((await v('aaaaaaaaaaaa1', 1)).json.poll.counts[1], 0, 'one vote per browser');
+  assert.equal((await v('aaaaaaaaaaaa2', 1)).status, 200);
+  assert.equal((await v('aaaaaaaaaaaa3', 5)).status, 400);
+  assert.equal((await v('x', 0)).status, 400);
+  assert.deepEqual((await t.call('GET', `${pub}/poll`)).json.poll.counts, [1, 1]);
+  const p2 = (await t.call('POST', `/api/events/${mk.id}/polls`, { cookie: c, body: { question: 'Next', options: ['x', 'y'] } })).json;
+  assert.equal((await v('aaaaaaaaaaaa4', 0)).status, 409, 'old poll closed by the new one');
+  await t.call('POST', `/api/events/${mk.id}/polls/${p2.id}/close`, { cookie: c });
+  assert.equal((await t.call('GET', `${pub}/poll`)).json.poll.open, false);
+  assert.equal((await t.call('GET', `/api/events/${mk.id}/polls`, { cookie: c })).json.length, 2);
+});

@@ -97,6 +97,8 @@ test('meetings: rooms, page, signalling, chat, host controls, lock and limit', a
   assert.equal((await ws(t, url('&name=Extra'))).status, 429);
   host.send({ type: 'end' }); await sleep(60);
   assert.ok(g1.msgs.some((m) => m.type === 'ended'));
+  const att = await (await api(t, 'GET', `/api/meetings/${mk.id}/attendance.csv`, { cookie: c })).text();
+  assert.match(att, /"Prashant","yes"/); assert.match(att, /"Ravi","","[^"]+","[^"]+","0"/);
   void hid;
   assert.equal((await api(t, 'DELETE', `/api/meetings/${mk.id}`, { cookie: t.cookie(t.other) })).status, 404);
   assert.equal((await api(t, 'DELETE', `/api/meetings/${mk.id}`, { cookie: c })).status, 200);

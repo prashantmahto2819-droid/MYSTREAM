@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Live event</title>
-  <link rel="stylesheet" href="/style.css?v=17">
+  <link rel="stylesheet" href="/style.css?v=18">
 </head>
 <body>
   <main class="card watch top6">
@@ -23,7 +23,19 @@
       <p id="w-msg" class="sub"></p>
     </form>
     <p id="w-done" class="ok hidden">You are registered. Keep this page open, the live starts here.</p>
+    <section id="w-poll" class="hidden">
+      <h2 id="w-poll-q"></h2>
+      <div id="w-poll-opts" class="stack"></div>
+      <p id="w-poll-note" class="sub"></p>
+    </section>
+    <form id="w-ask" class="stack hidden">
+      <h2>Ask a question</h2>
+      <label id="w-ask-name-row">Your name <input name="name" maxlength="60"></label>
+      <label>Question <textarea name="text" rows="2" maxlength="300" required></textarea></label>
+      <button type="submit">Send question</button>
+      <p id="w-ask-msg" class="sub"></p>
+    </form>
   </main>
-  <script src="/watch.js?v=2" type="module"></script>
+  <script src="/watch.js?v=3" type="module"></script>
 </body>
 </html>

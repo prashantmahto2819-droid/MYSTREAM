@@ -1040,6 +1040,24 @@ function init() {
     const d = await r.json().catch(() => ({}));
     toast(r.ok ? 'Title updated' : (d.error || 'Could not update the title'));
   });
+  // Questions from an event's watch page land in the chat list (source "Q&A"), so Show puts them on the stream.
+  let qaTimer = 0; let qaAfter = 0;
+  fetch('/api/events', { credentials: 'same-origin', headers: { 'x-requested-with': 'vivid' } }).then((r) => (r.ok ? r.json() : [])).then((list) => {
+    $('chat-event').replaceChildren(...list.map((e) => { const o = document.createElement('option'); o.value = e.id; o.textContent = e.title; return o; }));
+  }).catch(() => {});
+  $('chat-event-go').addEventListener('click', () => {
+    const id = $('chat-event').value; if (!id) return say('Create an event first (Destinations tab > Events).');
+    clearInterval(qaTimer); qaAfter = 0; let first = true;
+    const pull = async () => {
+      try {
+        const r = await fetch(`/api/events/${id}/questions?after=${qaAfter}`, { credentials: 'same-origin', headers: { 'x-requested-with': 'vivid' } }); if (!r.ok) return;
+        const qs = await r.json();
+        for (const q of qs) { qaAfter = Math.max(qaAfter, q.id); if (!first) addChat('Q&A', q.name, q.text); }
+        first = false;
+      } catch { /* try again */ }
+    };
+    pull(); qaTimer = setInterval(pull, 5000); say('Event Q&A started. New questions appear in the chat list.');
+  });
   $('chat-clear').addEventListener('click', () => { chat.items.length = 0; showQueue.length = 0; $('chat-list').replaceChildren(); });
   $('st-cap-srt')?.addEventListener('click', () => downloadTranscript('srt'));
   $('st-cap-txt')?.addEventListener('click', () => downloadTranscript('txt'));
