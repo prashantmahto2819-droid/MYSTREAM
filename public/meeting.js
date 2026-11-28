@@ -62,7 +62,7 @@ function onMsg(m) {
   if (m.type === 'knock') return knock(m);
   if (m.type === 'knock-gone') return $(`knock-${m.id}`)?.remove();
   if (m.type === 'welcome') return enter(m, $('m-name').value.trim() || 'Guest');
-  if (m.type === 'joined') { peers.set(m.id, mkPeer(m.id, m.name, m.host)); layout(); return; } // they will call us
+  if (m.type === 'joined') { peers.set(m.id, mkPeer(m.id, m.name, m.host)); layout(); announce(); if (handUp) send({ type: 'hand', on: true }); return; } // they will call us; tell them our mic / camera / screen state
   if (m.type === 'left') return dropPeer(m.id);
   if (m.type === 'signal') return onSignal(m.from, m.signal);
   if (m.type === 'chat') return addChat(m);
@@ -92,7 +92,7 @@ const announce = () => send({ type: 'state', mic: micOn, cam: camOn, screen: !!s
 function pcFor(id) {
   const p = peers.get(id); if (p.pc) return p.pc;
   const pc = new RTCPeerConnection({ iceServers: ICE }); p.pc = pc;
-  for (const t of media.getTracks()) pc.addTrack(t, media);
+  for (const t of media.getTracks()) { const sender = pc.addTrack(t, media); if (t.kind === 'video' && screenStream) sender.replaceTrack(screenStream.getVideoTracks()[0]).catch(() => {}); } // someone joining during a screen share gets the screen
   pc.onicecandidate = (e) => { if (e.candidate) send({ to: id, signal: { candidate: e.candidate } }); };
   pc.ontrack = (e) => { const s = e.streams[0] || new MediaStream([e.track]); p.stream = s; p.video.srcObject = s; addMix(s, id); };
   pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') say(`Connection to ${p.name} failed (their network may block direct calls).`); };
@@ -102,7 +102,13 @@ async function call(id) {
   const pc = pcFor(id); const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
   send({ to: id, signal: { sdp: pc.localDescription } });
 }
-async function onSignal(from, sig) {
+// Signals for one person are handled strictly one after another: an ICE candidate that arrives while
+// the offer is still being applied would otherwise be thrown away and the call could fail to connect.
+function onSignal(from, sig) {
+  const p = peers.get(from); if (!p) return;
+  p.q = (p.q || Promise.resolve()).then(() => applySignal(from, sig)).catch(() => {});
+}
+async function applySignal(from, sig) {
   if (!peers.has(from)) return;
   const pc = pcFor(from);
   if (sig.sdp) {
@@ -172,6 +178,7 @@ async function replaceVideo(track) {
 }
 $('m-share').addEventListener('click', async () => {
   if (screenStream) return stopShare();
+  if (!camTrack) return say('Screen sharing needs a camera connection. Rejoin with the camera allowed.');
   try { screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true }); } catch { return; }
   const t = screenStream.getVideoTracks()[0]; t.onended = stopShare;
   await replaceVideo(t); const mine = peers.get(0); mine.video.srcObject = screenStream; mine.screen = true; mine.cam = true; label(mine);

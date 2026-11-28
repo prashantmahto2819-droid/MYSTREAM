@@ -32,7 +32,7 @@ $('p-start').addEventListener('click', async () => {
   const s = media.getVideoTracks()[0]?.getSettings() || {}; const height = Number($('p-quality').value);
   const sock = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/studio/ws`); sock.binaryType = 'arraybuffer';
   live = { sock, rec: null }; $('p-start').disabled = true; say('Connecting…');
-  sock.onopen = () => sock.send(JSON.stringify({ type: 'start', audio: media.getAudioTracks().length > 0, height, portrait: (s.height || 0) > (s.width || 0), dest_ids: ids }));
+  sock.onopen = () => sock.send(JSON.stringify({ type: 'start', audio: media.getAudioTracks().length > 0, height, portrait: ($('p-video').videoHeight || s.height || 0) > ($('p-video').videoWidth || s.width || 0), dest_ids: ids }));
   sock.onmessage = async (ev) => {
     const m = JSON.parse(ev.data);
     if (m.type === 'ready') {

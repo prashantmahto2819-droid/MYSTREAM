@@ -15,10 +15,12 @@ async function join() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/guest/join?token=${encodeURIComponent(token)}&name=${encodeURIComponent(name)}`);
   ws.onerror = () => { say('Could not join. The host may not have opened the studio yet, or the link expired.'); reset(); };
   ws.onclose = () => { if (pc) { say('Disconnected.'); reset(); } };
-  ws.onmessage = async (ev) => {
-    const m = JSON.parse(ev.data);
+  let chain = Promise.resolve(); // one signalling message at a time, so ICE candidates never overtake the answer
+  ws.onmessage = (ev) => { chain = chain.then(() => handle(JSON.parse(ev.data))).catch(() => {}); };
+  const handle = async (m) => {
     if (m.type === 'welcome') await start();
     else if (m.type === 'signal') {
+      if (!pc) return;
       if (m.signal.sdp) await pc.setRemoteDescription(m.signal.sdp);
       else if (m.signal.candidate) await pc.addIceCandidate(m.signal.candidate).catch(() => {});
     } else if (m.type === 'host-left') { say('The host closed the studio.'); reset(); }

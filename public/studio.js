@@ -678,7 +678,12 @@ function dropGuest(id) {
   removeAudio(`g${id}`);
   guests.delete(id); renderGuests();
 }
-async function onGuestSignal(id, signal) {
+// One signalling message per guest at a time, so ICE candidates never overtake the offer.
+function onGuestSignal(id, signal) {
+  const g = guests.get(id); if (!g) return;
+  g.q = (g.q || Promise.resolve()).then(() => applyGuestSignal(id, signal)).catch(() => {});
+}
+async function applyGuestSignal(id, signal) {
   const g = guests.get(id); if (!g) return;
   if (signal.sdp) {
     await g.pc.setRemoteDescription(signal.sdp);
