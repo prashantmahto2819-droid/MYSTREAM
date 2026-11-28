@@ -66,6 +66,7 @@ function onMsg(m) {
   if (m.type === 'left') return dropPeer(m.id);
   if (m.type === 'signal') return onSignal(m.from, m.signal);
   if (m.type === 'chat') return addChat(m);
+  if (m.type === 'react') { const p = peers.get(m.id === me.id ? 0 : m.id); if (p) { p.react = m.emoji; label(p); clearTimeout(p.reactT); p.reactT = setTimeout(() => { p.react = ''; label(p); }, 3500); } return; }
   if (m.type === 'hand') { const p = m.id === me.id ? null : peers.get(m.id); if (p) { p.hand = m.on; label(p); } return; }
   if (m.type === 'state') { const p = peers.get(m.id); if (p) { p.cam = m.cam; p.mic = m.mic; p.screen = m.screen; label(p); if (m.screen) pin(m.id); else if (pinned === m.id) pin(null); } return; }
   if (m.type === 'mute') { if (micOn) toggleMic(); say('The host muted you.'); return; }
@@ -134,7 +135,7 @@ function addHostBtns(ctl, id) {
   ctl.append(mute, kick);
 }
 function label(p) {
-  p.nm.textContent = `${p.host ? '★ ' : ''}${p.name}${p.hand ? ' ✋' : ''}${p.mic === false ? ' 🔇' : ''}`;
+  p.nm.textContent = `${p.react ? `${p.react} ` : ''}${p.host ? '★ ' : ''}${p.name}${p.hand ? ' ✋' : ''}${p.mic === false ? ' 🔇' : ''}`;
   p.tile.classList.toggle('camoff', p.cam === false); p.tile.classList.toggle('screen', !!p.screen);
 }
 function pin(id) { pinned = id; layout(); }
@@ -182,6 +183,7 @@ async function stopShare() {
   const mine = peers.get(0); if (mine) { mine.video.srcObject = media; mine.screen = false; mine.cam = camOn; label(mine); }
   $('m-share').textContent = 'Share screen'; announce();
 }
+for (const em of ['👍', '👏', '❤️', '😂', '🎉']) { const b = document.createElement('button'); b.className = 'ghost'; b.textContent = em; b.addEventListener('click', () => send({ type: 'react', emoji: em })); $('m-reacts').append(b); }
 $('m-muteall').addEventListener('click', () => send({ type: 'mute-all' }));
 $('m-lock').addEventListener('click', () => send({ type: 'lock', on: !locked }));
 $('m-end').addEventListener('click', () => { if (confirm('End the meeting for everyone?')) { send({ type: 'end' }); leaveUi('Meeting ended.'); } });

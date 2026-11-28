@@ -1,19 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { openDb } from '../src/db.js';
 import { makeVault, hashPassword } from '../src/crypto.js';
 import { createApp } from '../src/server.js';
 import { RelayManager } from '../src/relay.js';
 import { parseEmbed, embedUrl, EventReminders, normalizePhone } from '../src/events.js';
 
-async function boot() {
+async function boot(extraCfg = {}, extraApp = {}) {
   const store = openDb(':memory:'); const vault = makeVault('s'.repeat(20));
   const uid = store.createUser({ email: 'a@x.com', name: 'A', passwordHash: hashPassword('pass12345') });
   const other = store.createUser({ email: 'b@x.com', name: 'B', passwordHash: hashPassword('pass12345') });
-  const cfg = { mediamtxApi: 'http://m', mediamtxRtmp: 'rtmp://m', publicRtmpUrl: 'rtmp://r', ffmpegBin: 'ffmpeg', pollMs: 1000, backoffBaseMs: 20, backoffMaxMs: 80, stableMs: 30, maxDestinationsPerUser: 5, dataDir: '/tmp' };
+  const cfg = { mediamtxApi: 'http://m', mediamtxRtmp: 'rtmp://m', publicRtmpUrl: 'rtmp://r', ffmpegBin: 'ffmpeg', pollMs: 1000, backoffBaseMs: 20, backoffMaxMs: 80, stableMs: 30, maxDestinationsPerUser: 5, dataDir: '/tmp', ...extraCfg };
   const quiet = { error() {}, warn() {}, info() {} };
   const relay = new RelayManager({ store, vault, cfg, internalToken: 'T', log: quiet, fetchImpl: async () => ({ ok: true, json: async () => ({ items: [] }) }), spawn() { throw new Error('x'); } });
-  const server = createApp({ cfg, store, relay, internalToken: 'T', processor: {}, player: {}, log: quiet });
+  const server = createApp({ cfg, store, relay, internalToken: 'T', processor: {}, player: {}, log: quiet, ...extraApp });
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); server.unref();
   const port = server.address().port;
   const call = async (method, path, { cookie, body } = {}) => {
@@ -171,4 +174,52 @@ test('events: attendance pings, questions and polls', async () => {
   await t.call('POST', `/api/events/${mk.id}/polls/${p2.id}/close`, { cookie: c });
   assert.equal((await t.call('GET', `${pub}/poll`)).json.poll.open, false);
   assert.equal((await t.call('GET', `/api/events/${mk.id}/polls`, { cookie: c })).json.length, 2);
+});
+
+test('event replay: own player with Range, only after the start; edit meeting', async () => {
+  const t = await boot(); const c = t.cookie(t.uid);
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'vs-rp-')), 'v.mp4'); fs.writeFileSync(file, Buffer.from('0123456789'));
+  const vid = t.store.createVideo({ userId: t.uid, title: 'Rec', filePath: file, ext: 'mp4', expectedSize: 10 }); t.store.updateVideo(vid, { status: 'ready', size: 10 });
+  const mkv = t.store.createVideo({ userId: t.uid, title: 'M', filePath: file, ext: 'mkv', expectedSize: 10 }); t.store.updateVideo(mkv, { status: 'ready' });
+  const theirs = t.store.createVideo({ userId: t.other, title: 'X', filePath: file, ext: 'mp4', expectedSize: 10 }); t.store.updateVideo(theirs, { status: 'ready' });
+  const ev = (await t.call('POST', '/api/events', { cookie: c, body: { title: 'W', start_at: Date.now() + 3600_000 } })).json;
+  assert.equal((await t.call('POST', `/api/events/${ev.id}/replay`, { cookie: c, body: { video_id: mkv } })).status, 400);
+  assert.equal((await t.call('POST', `/api/events/${ev.id}/replay`, { cookie: c, body: { video_id: theirs } })).status, 404);
+  assert.equal((await t.call('POST', `/api/events/${ev.id}/replay`, { cookie: c, body: { video_id: vid } })).status, 200);
+  assert.equal((await t.call('GET', `/api/public/event/${ev.slug}`)).json.replay, false, 'not before the start');
+  assert.equal((await t.call('GET', `/api/public/event/${ev.slug}/replay`)).status, 404);
+  t.store.updateEvent(ev.id, { title: 'W', description: '', startAt: Date.now() - 1000, embedType: '', embedRef: '', askPhone: 0, remindMinutes: 15 });
+  assert.equal((await t.call('GET', `/api/public/event/${ev.slug}`)).json.replay, true);
+  const full = await t.call('GET', `/api/public/event/${ev.slug}/replay`);
+  assert.equal(full.text, '0123456789'); assert.equal(full.headers.get('content-type'), 'video/mp4');
+  const part = await fetch(`http://127.0.0.1:${t.port}/api/public/event/${ev.slug}/replay`, { headers: { range: 'bytes=2-5' } });
+  assert.equal(part.status, 206); assert.equal(await part.text(), '2345'); assert.equal(part.headers.get('content-range'), 'bytes 2-5/10');
+  await t.call('POST', `/api/events/${ev.id}/replay`, { cookie: c, body: { video_id: null } });
+  assert.equal((await t.call('GET', `/api/public/event/${ev.slug}/replay`)).status, 404);
+
+  const m = (await t.call('POST', '/api/meetings', { cookie: c, body: { title: 'A' } })).json;
+  const up = (await t.call('PATCH', `/api/meetings/${m.id}`, { cookie: c, body: { title: 'B', passcode: 'abcd12', waiting: true } })).json;
+  assert.equal(up.title, 'B'); assert.equal(up.has_code, true); assert.equal(up.waiting, true);
+  assert.equal((await t.call('POST', `/api/public/meeting/${m.slug}/check`, { body: { code: 'abcd12' } })).status, 200);
+  assert.equal((await t.call('PATCH', `/api/meetings/${m.id}`, { cookie: c, body: { passcode: '' } })).json.has_code, false);
+  assert.equal((await t.call('PATCH', `/api/meetings/${m.id}`, { cookie: t.cookie(t.other), body: { title: 'Z' } })).status, 404);
+  assert.equal((await t.call('POST', `/api/meetings/${m.id}/invite`, { cookie: c, body: { numbers: '9876543210' } })).status, 400, 'WhatsApp not configured');
+});
+
+test('WhatsApp invites: numbers are cleaned, capped and rate-limited', async () => {
+  const sent = [];
+  const t = await boot({ alertUrl: 'http://relay/send', publicBaseUrl: 'https://live.x.com' }, { notifier: { sendTo: async (n, m) => { sent.push([n, m]); } } });
+  const c = t.cookie(t.uid);
+  const m = (await t.call('POST', '/api/meetings', { cookie: c, body: { title: 'Staff' } })).json;
+  const ev = (await t.call('POST', '/api/events', { cookie: c, body: { title: 'Web', start_at: Date.now() + 3600_000 } })).json;
+  assert.equal((await t.call('POST', `/api/meetings/${m.id}/invite`, { cookie: c, body: { numbers: 'abc, 12' } })).status, 400);
+  const r = await t.call('POST', `/api/meetings/${m.id}/invite`, { cookie: c, body: { numbers: '98765 43210, +91-9876543210\n+14155550100' } });
+  assert.equal(r.status, 202); assert.equal(r.json.queued, 2);
+  assert.deepEqual(sent[0][0], ['919876543210', '14155550100']); assert.ok(sent[0][1].endsWith(`https://live.x.com/m/${m.slug}`)); assert.match(sent[0][1], /Staff/);
+  assert.equal((await t.call('POST', `/api/events/${ev.id}/invite`, { cookie: c, body: { numbers: '9876543210' } })).status, 202);
+  assert.ok(sent[1][1].endsWith(`/e/${ev.slug}`));
+  assert.equal((await t.call('POST', `/api/meetings/${m.id}/invite`, { cookie: c, body: { numbers: Array.from({ length: 31 }, (_, i) => `98765432${String(i).padStart(2, '0')}`).join(',') } })).status, 400);
+  assert.equal((await t.call('POST', `/api/meetings/${m.id}/invite`, { cookie: t.cookie(t.other), body: { numbers: '9876543210' } })).status, 404);
+  for (let i = 0; i < 3; i++) await t.call('POST', `/api/meetings/${m.id}/invite`, { cookie: c, body: { numbers: '9876543210' } });
+  assert.equal((await t.call('POST', `/api/meetings/${m.id}/invite`, { cookie: c, body: { numbers: '9876543210' } })).status, 429);
 });

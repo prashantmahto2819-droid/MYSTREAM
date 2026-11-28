@@ -287,3 +287,9 @@ Videos & schedule -> **Make clip** on any ready video: start time, length (3-180
 
 ## Hindi interface
 The **हिंदी / English** button in the top bar switches the dashboard's main labels and buttons to Hindi (kept in that browser). Long help texts and the studio's detailed controls stay in English.
+
+## Event replay, meeting edit, WhatsApp invites, reactions
+- **Replay**: Events -> "Replay" -> pick a ready video (MP4 / MOV / WebM). After the event's start time the event page plays it in the page's own player (seekable, no YouTube). Anyone with the event link can watch it.
+- **Edit meeting**: change the name, passcode (or remove it) and waiting room of an existing room.
+- **WhatsApp invite** (meetings and events): type up to 30 numbers; the link is sent through the alert gateway, one every 3 seconds, 5 batches per hour. Needs `ALERT_WEBHOOK_URL`. The passcode is not included in the message.
+- **Reactions** in meetings: 👍 👏 ❤️ 😂 🎉 show on the person's tile for a few seconds.

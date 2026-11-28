@@ -39,6 +39,10 @@ function tick() {
   }
   // Ask the server for the player address once we are close to the start (it hides it before that).
   if (!ev.embed && left < 10 * 60000 && !shown && Date.now() - lastAsk > 30000) { shown = true; lastAsk = Date.now(); load().then(() => { shown = false; }); }
+  if (ev.replay && left <= 0) {
+    if (!$('w-replay').getAttribute('src')) { $('w-replay').src = `/api/public/event/${slug}/replay`; $('w-replay').classList.remove('hidden'); $('w-player').classList.add('hidden'); $('w-frame').removeAttribute('src'); $('w-when').textContent = 'Recording of this event'; }
+    return;
+  }
   if (ev.embed && left < 10 * 60000 && !$('w-frame').src) {
     $('w-frame').src = ev.embed;
     $('w-player').classList.remove('hidden');

@@ -157,6 +157,8 @@ export function openDb(dir) {
   const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!cols.includes('phone')) db.exec("ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
   if (!cols.includes('record')) db.exec('ALTER TABLE users ADD COLUMN record INTEGER NOT NULL DEFAULT 0');
+  const ecols = db.prepare('PRAGMA table_info(events)').all().map((c) => c.name);
+  if (!ecols.includes('replay_video_id')) db.exec('ALTER TABLE events ADD COLUMN replay_video_id INTEGER');
   const rcols = db.prepare('PRAGMA table_info(registrations)').all().map((c) => c.name);
   if (!rcols.includes('token')) db.exec("ALTER TABLE registrations ADD COLUMN token TEXT NOT NULL DEFAULT ''");
   if (!rcols.includes('first_seen')) db.exec('ALTER TABLE registrations ADD COLUMN first_seen INTEGER');
@@ -388,6 +390,11 @@ function makeStore(db) {
     getMeeting: (id) => q('SELECT * FROM meetings WHERE id = ?').get(id),
     getMeetingBySlug: (slug) => q('SELECT * FROM meetings WHERE slug = ?').get(slug),
     listMeetings: (userId) => (userId == null ? q('SELECT * FROM meetings ORDER BY id DESC LIMIT 100').all() : q('SELECT * FROM meetings WHERE user_id = ? ORDER BY id DESC LIMIT 100').all(userId)),
+    updateMeeting(id, f) {
+      if (f.title !== undefined) q('UPDATE meetings SET title=? WHERE id=?').run(f.title, id);
+      if (f.passcodeHash !== undefined) q('UPDATE meetings SET passcode_hash=? WHERE id=?').run(f.passcodeHash, id);
+      if (f.waiting !== undefined) q('UPDATE meetings SET waiting=? WHERE id=?').run(f.waiting ? 1 : 0, id);
+    },
     addMeetingAttendance: ({ meetingId, name, host, now }) => Number(q('INSERT INTO meeting_attendance (meeting_id,name,host,joined_at) VALUES (?,?,?,?)').run(meetingId, name, host ? 1 : 0, now).lastInsertRowid),
     endMeetingAttendance: (id, now) => q('UPDATE meeting_attendance SET left_at = ? WHERE id = ? AND left_at IS NULL').run(now, id),
     listMeetingAttendance: (meetingId) => q('SELECT name,host,joined_at,left_at FROM meeting_attendance WHERE meeting_id = ? ORDER BY id DESC LIMIT 2000').all(meetingId),
@@ -408,6 +415,7 @@ function makeStore(db) {
       q(`UPDATE events SET title=?, description=?, start_at=?, embed_type=?, embed_ref=?, ask_phone=?, remind_minutes=?, reminded=0 WHERE id=?`)
         .run(f.title, f.description, f.startAt, f.embedType, f.embedRef, f.askPhone, f.remindMinutes, id);
     },
+    setEventReplay: (id, videoId) => q('UPDATE events SET replay_video_id = ? WHERE id = ?').run(videoId ?? null, id),
     deleteEvent: (id) => q('DELETE FROM events WHERE id = ?').run(id),
     listEventsToRemind: (now) => q('SELECT * FROM events WHERE reminded = 0 AND start_at > ? AND start_at - remind_minutes * 60000 <= ?').all(now, now),
     markEventReminded: (id) => q('UPDATE events SET reminded = 1 WHERE id = ?').run(id),

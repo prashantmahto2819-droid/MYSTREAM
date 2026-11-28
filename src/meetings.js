@@ -4,6 +4,7 @@ import { randomToken } from './crypto.js';
 
 export const MAX_PEOPLE = 8; // mesh calls (everyone sends video to everyone) stay smooth up to about 8 people
 const MAX_WAITING = 20;
+export const REACTIONS = ['👍', '👏', '❤️', '😂', '🎉'];
 export const newMeetingSlug = () => randomToken(6).replace(/[^a-z0-9]/gi, 'x').toLowerCase().slice(0, 9);
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
 export const hashCode = (slug, code) => crypto.createHash('sha256').update(`${slug}:${code}`).digest('hex');
@@ -101,6 +102,7 @@ export function attachMeetings(server, { store, parseCookies, clientIp = (req) =
         const to = room.people.get(Number(m.to));
         if (m.signal && to) return sendObj(to.socket, { type: 'signal', from: id, signal: m.signal });
         if (m.type === 'chat') { const text = clean(m.text, 500); if (text) all(room, { type: 'chat', from: id, name: me.name, text, at: Date.now() }); return; }
+        if (m.type === 'react') { if (REACTIONS.includes(m.emoji)) all(room, { type: 'react', id, emoji: m.emoji }); return; }
         if (m.type === 'hand') { me.hand = !!m.on; return all(room, { type: 'hand', id, on: me.hand }); }
         if (m.type === 'state') return all(room, { type: 'state', id, mic: !!m.mic, cam: !!m.cam, screen: !!m.screen }, id);
         if (!me.host) return;

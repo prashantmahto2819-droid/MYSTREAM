@@ -21,7 +21,7 @@ import { Notifier } from './notify.js';
 import { Recorder } from './recorder.js';
 import { relayEventHandler, playerEventHandler, recorderEventHandler, standbyEventHandler } from './alerts.js';
 import { Standby } from './standby.js';
-import { validateEvent, newSlug, embedUrl, clean, EventReminders } from './events.js';
+import { validateEvent, newSlug, embedUrl, clean, EventReminders, normalizePhone } from './events.js';
 import { makeOAuth, OAuthError } from './oauth.js';
 import {
   PRESETS, cleanPlatform, validateRtmpUrl, validateStreamKey,
@@ -43,7 +43,7 @@ class HttpError extends Error {
 const MAX_CHUNK = 32 * 1024 * 1024;
 const CHUNK_SIZE = 8 * 1024 * 1024;
 
-export function createApp({ cfg, store, relay, internalToken, processor, player, log = console, spawn, standby = null, oauth = null }) {
+export function createApp({ cfg, store, relay, internalToken, processor, player, log = console, spawn, standby = null, oauth = null, notifier = null }) {
   const vault = relay.vault;
   const regHits = new Map(); // ip -> timestamps (event registrations)
   const loginFails = new Map(); // "ip|email" -> { n, until }
@@ -763,7 +763,7 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
   // ---------- events: public watch pages ----------
   const eventView = (e) => ({
     id: e.id, slug: e.slug, path: `/e/${e.slug}`, title: e.title, description: e.description, start_at: e.start_at,
-    embed_type: e.embed_type, embed_ref: e.embed_ref, ask_phone: !!e.ask_phone, remind_minutes: e.remind_minutes, regs: e.regs ?? store.countRegistrations(e.id),
+    embed_type: e.embed_type, embed_ref: e.embed_ref, ask_phone: !!e.ask_phone, remind_minutes: e.remind_minutes, regs: e.regs ?? store.countRegistrations(e.id), replay_video_id: e.replay_video_id || null,
   });
   const ownedEvent = (user, id) => {
     const e = store.getEvent(Number(id));
@@ -839,6 +839,7 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
     send(res, 200, {
       title: e.title, description: e.description, start_at: e.start_at, now, ask_phone: !!e.ask_phone,
       embed: open ? embedUrl(e.embed_type, e.embed_ref, String(req.headers.host || 'localhost')) : '',
+      replay: !!(e.replay_video_id && now >= e.start_at && replayFile(e)),
     });
   }, { auth: false });
   route('POST', '/api/public/event/:slug/register', async (req, res, { params }) => {
@@ -1001,6 +1002,86 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
   }, { auth: false });
   route('GET', '/api/ice', async (_req, res) => send(res, 200, { iceServers: iceServers(cfg) }));
 
+  // ---------- replay on the event page (own player), edit meeting, WhatsApp invites ----------
+  const REPLAY_TYPES = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm' };
+  const replayFile = (e) => {
+    const v = e.replay_video_id ? store.getVideo(e.replay_video_id) : null;
+    return v && v.status === 'ready' && REPLAY_TYPES[v.ext] && fs.existsSync(v.file_path) ? v : null;
+  };
+  /** Sends a file with HTTP Range support, so the browser's own video player can seek. */
+  const sendRanged = (req, res, file, type) => {
+    const total = fs.statSync(file).size;
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+    let start = 0; let end = total - 1; let status = 200;
+    if (m && (m[1] || m[2])) {
+      if (m[1]) { start = Number(m[1]); if (m[2]) end = Math.min(Number(m[2]), total - 1); } else start = Math.max(0, total - Number(m[2]));
+      if (start > end || start >= total) { res.writeHead(416, { 'content-range': `bytes */${total}` }); return res.end(); }
+      status = 206;
+    }
+    const headers = { 'content-type': type, 'content-length': end - start + 1, 'accept-ranges': 'bytes', 'cache-control': 'no-store' };
+    if (status === 206) headers['content-range'] = `bytes ${start}-${end}/${total}`;
+    res.writeHead(status, headers);
+    fs.createReadStream(file, { start, end }).pipe(res);
+  };
+  route('POST', '/api/events/:id/replay', async (req, res, { user, params }) => {
+    const e = ownedEvent(user, params.id);
+    const b = await readJson(req);
+    if (b.video_id == null || b.video_id === '') { store.setEventReplay(e.id, null); return send(res, 200, { ok: true }); }
+    const v = store.getVideo(Number(b.video_id));
+    if (!v || v.user_id !== e.user_id) throw new HttpError(404, 'Video not found');
+    if (v.status !== 'ready') throw new HttpError(409, 'This video is not ready yet');
+    if (!REPLAY_TYPES[v.ext]) throw new HttpError(400, 'This file type cannot play in a browser. Make a clip of it (that gives an MP4) or upload an MP4.');
+    store.setEventReplay(e.id, v.id);
+    send(res, 200, { ok: true });
+  });
+  route('GET', '/api/public/event/:slug/replay', async (req, res, { params }) => {
+    const e = publicEvent(params.slug);
+    const v = Date.now() >= e.start_at ? replayFile(e) : null;
+    if (!v) throw new HttpError(404, 'No replay');
+    sendRanged(req, res, v.file_path, REPLAY_TYPES[v.ext]);
+  }, { auth: false });
+
+  route('PATCH', '/api/meetings/:id', async (req, res, ctx) => {
+    needSession(ctx);
+    const m = ownedMeeting(ctx.user, ctx.params.id);
+    const b = await readJson(req); const patch = {};
+    if (b.title !== undefined) { const t = clean(b.title, 100); if (!t) throw new HttpError(400, 'Meeting name is required'); patch.title = t; }
+    if (b.passcode !== undefined) {
+      const code = String(b.passcode ?? '').trim();
+      if (code && (code.length < 4 || code.length > 32)) throw new HttpError(400, 'Passcode must be 4 to 32 characters');
+      patch.passcodeHash = code ? hashCode(m.slug, code) : '';
+    }
+    if (b.waiting !== undefined) patch.waiting = !!b.waiting;
+    store.updateMeeting(m.id, patch);
+    send(res, 200, meetingView(store.getMeeting(m.id)));
+  });
+
+  // Send the join / watch link by WhatsApp (through the alert gateway) to people the owner types in.
+  const inviteHits = new Map(); // userId -> timestamps
+  const invite = async (req, ctx, text, link) => {
+    needSession(ctx);
+    if (!notifier?.sendTo || !cfg.alertUrl) throw new HttpError(400, 'WhatsApp is not set up (ALERT_WEBHOOK_URL in .env).');
+    const b = await readJson(req);
+    const phones = [...new Set(String(b.numbers || '').split(/[\s,;]+/).map(normalizePhone).filter(Boolean))];
+    if (!phones.length) throw new HttpError(400, 'Type at least one phone number (10 digits, or with country code)');
+    if (phones.length > 30) throw new HttpError(400, 'At most 30 numbers at a time');
+    const t = Date.now(); const h = (inviteHits.get(ctx.user.id) || []).filter((x) => t - x < 3600000);
+    if (h.length >= 5) throw new HttpError(429, 'Too many invites this hour. Try later.');
+    h.push(t); inviteHits.set(ctx.user.id, h);
+    const base = cfg.publicBaseUrl || `http://${req.headers.host}`;
+    notifier.sendTo(phones, `${text}\n${base}${link}`).catch(() => {});
+    store.addActivity(ctx.user.id, 'invites_sent', `${phones.length} numbers`);
+    return { queued: phones.length };
+  };
+  route('POST', '/api/meetings/:id/invite', async (req, res, ctx) => {
+    const m = ownedMeeting(ctx.user, ctx.params.id);
+    send(res, 202, await invite(req, ctx, `📹 ${ctx.user.name} ने आपको मीटिंग "${m.title}" में बुलाया है. जुड़ने के लिए लिंक खोलें:`, `/m/${m.slug}`));
+  });
+  route('POST', '/api/events/:id/invite', async (req, res, ctx) => {
+    const e = ownedEvent(ctx.user, ctx.params.id);
+    send(res, 202, await invite(req, ctx, `📺 ${ctx.user.name} ने आपको लाइव इवेंट "${e.title}" के लिए बुलाया है (${new Date(e.start_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })} IST). रजिस्टर करें:`, `/e/${e.slug}`));
+  });
+
   // ---------- static files ----------
   const serveStatic = (req, res) => {
     const urlPath = new URL(req.url, 'http://x').pathname;
@@ -1107,7 +1188,7 @@ async function main() {
     store, cfg, relay, notifier, dataDir: cfg.dataDir, onEvent: playerEventHandler({ store, notifier }),
   });
   const recorder = new Recorder({ store, cfg, relay, internalToken, onEvent: recorderEventHandler({ store }) });
-  const server = createApp({ cfg, store, relay, internalToken, processor, player, standby, oauth: makeOAuth({ cfg, store, vault }) });
+  const server = createApp({ cfg, store, relay, internalToken, processor, player, standby, oauth: makeOAuth({ cfg, store, vault }), notifier });
   server.listen(cfg.port, cfg.host, () => console.log(`vivid-stream listening on ${cfg.host}:${cfg.port}`));
   relay.start();
   player.start();

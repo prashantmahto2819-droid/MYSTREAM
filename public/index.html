@@ -434,6 +434,28 @@
           <p id="clip-error" class="error"></p>
         </form>
 </div></dialog>
+  <dialog class="modal" id="dlg-replay"><div class="modal-head"><h2>Event replay</h2><button class="ghost" data-close aria-label="Close">&times;</button></div><div class="modal-body">
+        <p class="muted">After the event, people who open the event link see this video in the page's own player (no YouTube needed). Anyone with the link can watch it.</p>
+        <label>Video <select id="replay-video"></select></label>
+        <button id="replay-save">Save</button>
+        <p id="replay-error" class="error"></p>
+</div></dialog>
+  <dialog class="modal" id="dlg-invite"><div class="modal-head"><h2 id="invite-title">Invite on WhatsApp</h2><button class="ghost" data-close aria-label="Close">&times;</button></div><div class="modal-body">
+        <p class="muted">The link is sent through your WhatsApp gateway, slowly (one every 3 seconds). Up to 30 numbers. Send only to people who expect it.</p>
+        <label>Phone numbers (comma or new line; 10 digits = India) <textarea id="invite-numbers" rows="4" placeholder="9876543210, +14155550100"></textarea></label>
+        <button id="invite-send">Send invites</button>
+        <p id="invite-msg" class="sub"></p>
+</div></dialog>
+  <dialog class="modal" id="dlg-meeting-edit"><div class="modal-head"><h2>Edit meeting</h2><button class="ghost" data-close aria-label="Close">&times;</button></div><div class="modal-body">
+<form id="meeting-edit-form" class="stack">
+          <label>Meeting name <input name="title" maxlength="100" required></label>
+          <label>New passcode (leave empty to keep the current one) <input name="passcode" maxlength="32" autocomplete="off"></label>
+          <label class="switch"><input type="checkbox" name="nocode"> Remove the passcode</label>
+          <label class="switch"><input type="checkbox" name="waiting"> Waiting room: I let each person in</label>
+          <button type="submit">Save</button>
+          <p id="meeting-edit-error" class="error"></p>
+        </form>
+</div></dialog>
   <dialog class="modal" id="dlg-meeting"><div class="modal-head"><h2>New meeting</h2><button class="ghost" data-close aria-label="Close">&times;</button></div><div class="modal-body">
 <form id="meeting-form" class="stack">
           <label>Meeting name <input name="title" maxlength="100" required></label>
@@ -518,7 +540,7 @@
 </div><div class="modal-foot"><button class="ghost" data-close>Close</button><button id="oauth-save">Save</button><button id="oauth-go" class="hidden">Connect now</button></div></dialog>
   <div id="toasts" popover="manual"></div>
   </div>
-  <script src="/app.js?v=22" type="module"></script>
+  <script src="/app.js?v=23" type="module"></script>
   <script src="/studio.js?v=20" type="module"></script>
   <script src="/i18n.js?v=1" type="module"></script>
   <script src="/nav.js?v=13" type="module"></script>

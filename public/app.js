@@ -353,6 +353,34 @@ $('el-poll-form').addEventListener('submit', async (ev) => {
   } catch (err) { $('el-error').textContent = err.message; }
 });
 
+// ---- replay, WhatsApp invite, edit meeting ----
+let replayEvent = null; let invitePath = ''; let editMeeting = null;
+function openReplay(e) {
+  replayEvent = e; $('replay-error').textContent = '';
+  const opts = [el('option', { value: '' }, 'No replay'), ...videoCache.filter((v) => v.status === 'ready').map((v) => el('option', { value: v.id }, v.title))];
+  $('replay-video').replaceChildren(...opts); $('replay-video').value = e.replay_video_id ? String(e.replay_video_id) : '';
+  $('dlg-replay').showModal();
+}
+$('replay-save').addEventListener('click', async () => {
+  try { await api('POST', `/api/events/${replayEvent.id}/replay`, { video_id: $('replay-video').value || null }); closeDlg('dlg-replay'); await refreshEvents(); }
+  catch (err) { $('replay-error').textContent = err.message; }
+});
+function openInvite(path, title) { invitePath = path; $('invite-title').textContent = `WhatsApp invite: ${title}`; $('invite-msg').textContent = ''; $('dlg-invite').showModal(); }
+$('invite-send').addEventListener('click', async () => {
+  try { const r = await api('POST', invitePath, { numbers: $('invite-numbers').value }); $('invite-msg').textContent = `Sending to ${r.queued} number(s). It takes about ${r.queued * 3} seconds.`; $('invite-numbers').value = ''; }
+  catch (err) { $('invite-msg').textContent = err.message; }
+});
+function openMeetingEdit(m) {
+  editMeeting = m; const f = $('meeting-edit-form'); f.reset(); f.elements.title.value = m.title; f.elements.waiting.checked = !!m.waiting; $('meeting-edit-error').textContent = '';
+  $('dlg-meeting-edit').showModal();
+}
+$('meeting-edit-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); const f = new FormData(e.target); const body = { title: f.get('title'), waiting: f.get('waiting') === 'on' };
+  if (f.get('nocode') === 'on') body.passcode = ''; else if (String(f.get('passcode')).trim()) body.passcode = f.get('passcode');
+  try { await api('PATCH', `/api/meetings/${editMeeting.id}`, body); closeDlg('dlg-meeting-edit'); await refreshMeetings(); }
+  catch (err) { $('meeting-edit-error').textContent = err.message; }
+});
+
 // ---- Meetings ----
 async function refreshMeetings() {
   const list = await api('GET', '/api/meetings');
@@ -364,6 +392,8 @@ async function refreshMeetings() {
         el('div', { class: 'sub' }, `${url}${m.has_code ? ' · passcode' : ''}${m.waiting ? ' · waiting room' : ''}`)),
       el('a', { class: 'btnlink', href: m.path, target: '_blank', rel: 'noopener' }, m.live ? 'Open room' : 'Start meeting'),
       el('button', { class: 'ghost', onclick: async (ev) => { try { await navigator.clipboard.writeText(url); ev.target.textContent = 'Copied'; setTimeout(() => { ev.target.textContent = 'Copy link'; }, 1200); } catch { prompt('Copy this link', url); } } }, 'Copy link'),
+      el('button', { class: 'ghost', onclick: () => openMeetingEdit(m) }, 'Edit'),
+      el('button', { class: 'ghost', onclick: () => openInvite(`/api/meetings/${m.id}/invite`, m.title) }, 'WhatsApp invite'),
       el('a', { class: 'btnlink', href: `/api/meetings/${m.id}/attendance.csv` }, 'Attendance'),
       el('button', { class: 'danger', onclick: async () => { if (!confirm(`Delete "${m.title}"? People inside are disconnected.`)) return; try { await api('DELETE', `/api/meetings/${m.id}`); await refreshMeetings(); } catch (err) { alert(err.message); } } }, 'Delete'));
   }));
@@ -420,6 +450,8 @@ async function refreshEvents() {
       el('button', { class: 'ghost', onclick: async (ev) => { try { await navigator.clipboard.writeText(url); ev.target.textContent = 'Copied'; setTimeout(() => { ev.target.textContent = 'Copy link'; }, 1200); } catch { prompt('Copy this link', url); } } }, 'Copy link'),
       el('button', { class: 'ghost', onclick: () => { const link = prompt('Live link (YouTube / Twitch / Facebook)', ''); if (link === null) return; api('PUT', `/api/events/${e.id}`, { embed_url: link, title: e.title, description: e.description, start_at: e.start_at, ask_phone: e.ask_phone, remind_minutes: e.remind_minutes }).then(refreshEvents).catch((err) => alert(err.message)); } }, 'Set live link'),
       el('button', { class: 'ghost', onclick: () => openEventLive(e) }, 'Q&A and polls'),
+      el('button', { class: 'ghost', onclick: () => openReplay(e) }, e.replay_video_id ? 'Replay: on' : 'Replay'),
+      el('button', { class: 'ghost', onclick: () => openInvite(`/api/events/${e.id}/invite`, e.title) }, 'WhatsApp invite'),
       el('a', { class: 'btnlink', href: `/api/events/${e.id}/registrations.csv` }, 'Attendance list'),
       el('button', { class: 'danger', onclick: async () => { if (!confirm(`Delete "${e.title}"?`)) return; try { await api('DELETE', `/api/events/${e.id}`); await refreshEvents(); } catch (err) { alert(err.message); } } }, 'Delete'));
   }));
