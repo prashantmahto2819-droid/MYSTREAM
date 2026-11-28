@@ -5,6 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import { attachStudio } from './studio.js';
+import { attachLiveRec } from './liverec.js';
 import { attachGuests } from './guests.js';
 import { attachMeetings, newMeetingSlug, MAX_PEOPLE, iceServers, hashCode } from './meetings.js';
 import { pipeline } from 'node:stream/promises';
@@ -91,7 +92,7 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
 
   const clientIp = (req) => String(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
 
-  const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, role: u.role });
+  const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, role: u.role, readonly: !!u.readonly });
 
   const needAdmin = (user) => { if (user.role !== 'admin') throw new HttpError(403, 'Admin only'); };
   // API keys may not manage keys, passwords, stream keys or team members.
@@ -680,6 +681,7 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
     if (store.getUserByEmail(email.value)) throw new HttpError(409, 'Email already exists');
     const role = b.role === 'admin' ? 'admin' : 'operator';
     const id = store.createUser({ email: email.value, name: name.value, passwordHash: hashPassword(pw.value), role });
+    if ((b.readonly || b.role === 'viewer') && role !== 'admin') store.updateUser(id, { readonly: true });
     store.addActivity(user.id, 'user_created', email.value);
     send(res, 201, { id });
   });
@@ -699,6 +701,10 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
     if (b.role !== undefined) {
       if (target.id === user.id && b.role !== 'admin') throw new HttpError(400, 'You cannot remove your own admin role');
       patch.role = b.role === 'admin' ? 'admin' : 'operator';
+    }
+    if (b.readonly !== undefined) {
+      if (target.id === user.id && b.readonly) throw new HttpError(400, 'You cannot make yourself view-only');
+      patch.readonly = !!b.readonly;
     }
     if (b.password !== undefined) { const v = validatePassword(b.password); if (!v.ok) throw new HttpError(400, v.error); patch.passwordHash = hashPassword(v.value); }
     store.updateUser(target.id, patch);
@@ -917,6 +923,8 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
         user = viaKey ? store.getUserByApiKeyHash(sha256(authHeader.slice(7))) : store.getSessionUser(parseCookies(req).sid);
         if (!user) throw new HttpError(401, viaKey ? 'Invalid API key' : 'Please log in');
       }
+      // View-only team members can look at everything they own but not change or start anything.
+      if (user?.readonly && req.method !== 'GET' && !['/api/logout', '/api/me/password'].includes(pathname)) throw new HttpError(403, 'This account is view-only. Ask an admin for access.');
       await r.handler(req, res, { user, params, viaKey });
     } catch (e) {
       if (e instanceof HttpError) return send(res, e.status, { error: e.message });
@@ -926,6 +934,7 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
   });
 
   server.studio = attachStudio(server, { store, relay, cfg, spawn, parseCookies, log });
+  server.liveRec = attachLiveRec(server, { store, cfg, parseCookies, spawn });
   meetingsApi = server.meetings = attachMeetings(server, { store, parseCookies, clientIp });
   guestsApi = server.guests = attachGuests(server, { store, parseCookies, log });
   server.on('upgrade', (req, socket) => { // nobody claimed it
@@ -999,6 +1008,7 @@ async function main() {
   const shutdown = async () => {
     clearInterval(housekeepingTimer);
     server.studio?.stopAll();
+    server.liveRec?.stopAll();
     standby.shutdown();
     player.shutdown();
     recorder.shutdown();

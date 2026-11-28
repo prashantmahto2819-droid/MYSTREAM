@@ -437,7 +437,7 @@
           <label>Name <input name="name" required maxlength="80"></label>
           <label>Email <input name="email" type="email" required></label>
           <label>Password <input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
-          <label>Role <select name="role"><option value="operator">Operator</option><option value="admin">Admin</option></select></label>
+          <label>Role <select name="role"><option value="operator">Operator (can go live)</option><option value="viewer">Viewer (can only look)</option><option value="admin">Admin</option></select></label>
           <button type="submit">Add member</button>
           <p id="user-error" class="error"></p>
         </form>
@@ -493,7 +493,7 @@
 </div><div class="modal-foot"><button class="ghost" data-close>Close</button><button id="oauth-save">Save</button><button id="oauth-go" class="hidden">Connect now</button></div></dialog>
   <div id="toasts" popover="manual"></div>
   </div>
-  <script src="/app.js?v=19" type="module"></script>
+  <script src="/app.js?v=20" type="module"></script>
   <script src="/studio.js?v=19" type="module"></script>
   <script src="/nav.js?v=13" type="module"></script>
 </body>

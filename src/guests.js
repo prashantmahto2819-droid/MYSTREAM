@@ -51,7 +51,7 @@ export function attachGuests(server, { store, parseCookies, log = console, now =
 
     if (isHost) {
       const user = store.getSessionUser(parseCookies(req).sid);
-      if (!user || !user.active || user.id !== room.userId) return bye(401, 'Unauthorized');
+      if (!user || !user.active || user.readonly || user.id !== room.userId) return bye(401, 'Unauthorized');
       if (!handshake(req, socket)) return;
       if (room.host) { sendObj(room.host, { type: 'error', message: 'Studio opened in another tab.' }); room.host.end(encodeClose(1000)); }
       room.host = socket;

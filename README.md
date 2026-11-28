@@ -269,3 +269,7 @@ COMPOSE_PROFILES=turn
 ```
 Open in the firewall (Hetzner Cloud Firewall and ufw if used): **3478 TCP + UDP** and **49160-49200 UDP**. Then `docker compose up -d --build`.
 Browsers get credentials that expire after 6 hours; the relay refuses to forward into private networks. Relayed calls use this server's bandwidth (about 1-2 Mbit/s per relayed person).
+
+## Server-side meeting recording and view-only members
+- When the host presses **Record** in a meeting, the server also keeps its own copy as it is recorded (Matroska, copy mode). It appears under **Recordings** even if the host's tab closes. The browser copy (Download / Save to Videos) still works.
+- Team: a member can be **Viewer** (view-only): they can open the dashboard but cannot go live, record, or change anything. Settings -> Team -> "Make view-only" / "Allow going live".

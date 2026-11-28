@@ -478,7 +478,10 @@ $('key-form').addEventListener('submit', async (e) => {
 async function refreshUsers() {
   const { users } = await api('GET', '/api/users');
   $('user-list').replaceChildren(...users.map((u) => el('li', {},
-    el('div', { class: 'grow' }, `${u.name} · ${u.role}`, el('div', { class: 'sub' }, u.email)),
+    el('div', { class: 'grow' }, `${u.name} · ${u.readonly ? 'viewer' : u.role}`, el('div', { class: 'sub' }, u.email)),
+    u.id === me.id || u.role === 'admin' ? '' : el('button', { class: 'ghost', onclick: async () => {
+      try { await api('PATCH', `/api/users/${u.id}`, { readonly: !u.readonly }); await refreshUsers(); } catch (err) { alert(err.message); }
+    } }, u.readonly ? 'Allow going live' : 'Make view-only'),
     el('span', { class: `badge ${u.active ? 'live' : ''}` }, u.active ? 'Active' : 'Disabled'),
     u.id === me.id ? '' : el('button', { class: 'ghost', onclick: async () => {
       try { await api('PATCH', `/api/users/${u.id}`, { active: !u.active }); await refreshUsers(); } catch (err) { alert(err.message); }

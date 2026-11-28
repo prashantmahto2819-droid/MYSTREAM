@@ -43,6 +43,7 @@ export function attachStudio(server, { store, relay, cfg, spawn = nodeSpawn, par
     if (!originHost || originHost !== req.headers.host) return reject(403, 'Forbidden');
     const user = store.getSessionUser(parseCookies(req).sid);
     if (!user || !user.active) return reject(401, 'Unauthorized');
+    if (user.readonly) return reject(403, 'Forbidden');
 
     socket.write(['HTTP/1.1 101 Switching Protocols', 'Upgrade: websocket', 'Connection: Upgrade', `Sec-WebSocket-Accept: ${acceptKey(key)}`, '', ''].join('\r\n'));
     socket.setNoDelay(true);

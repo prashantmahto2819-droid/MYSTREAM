@@ -240,18 +240,29 @@ function outStream() {
 const pickMime = () => ['video/webm;codecs=vp8,opus', 'video/webm;codecs=h264,opus', 'video/webm'].find((m) => window.MediaRecorder?.isTypeSupported(m)) || '';
 
 // ---------- recording ----------
+let srvRec = null; let recSock = null; let srvSaved = '';
 $('m-rec').addEventListener('click', () => (recorder ? stopRecording() : startRecording()));
 function startRecording() {
   const mime = pickMime(); if (!mime) return say('This browser cannot record. Use Chrome or Edge.');
   recChunks = []; recorder = new MediaRecorder(outStream(), { mimeType: mime, videoBitsPerSecond: 3_000_000, audioBitsPerSecond: 128_000 });
-  recorder.ondataavailable = (e) => { if (e.data.size) recChunks.push(e.data); };
+  // The server keeps its own copy as it is recorded (safe if this tab closes); it appears under Recordings.
+  srvSaved = ''; srvRec = null;
+  try {
+    const sock = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/record/ws`); sock.binaryType = 'arraybuffer';
+    sock.onopen = () => sock.send(JSON.stringify({ type: 'start', title: $('m-room-title').textContent }));
+    sock.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.type === 'ready') srvRec = sock; else if (m.type === 'saved') { srvSaved = 'Also saved on the server: dashboard > Recordings.'; $('m-rec-msg').textContent = srvSaved; } else if (m.type === 'error') say(`Server copy: ${m.message}`); };
+    sock.onclose = () => { if (srvRec === sock) srvRec = null; };
+    recSock = sock;
+  } catch { /* local recording still works */ }
+  recorder.ondataavailable = async (e) => { if (!e.data.size) return; recChunks.push(e.data); if (srvRec?.readyState === 1 && srvRec.bufferedAmount < 16 * 1024 * 1024) srvRec.send(await e.data.arrayBuffer()); };
   recorder.onstop = () => {
     $('m-rec-badge').classList.add('hidden'); $('m-rec').textContent = 'Record'; recorder = null;
+    setTimeout(() => { try { if (recSock?.readyState === 1) recSock.send(JSON.stringify({ type: 'stop' })); } catch { /* ignore */ } }, 300);
     if (!recChunks.length) return;
     recBlob = new Blob(recChunks, { type: 'video/webm' }); recChunks = [];
     const a = $('m-rec-dl'); if (a.href.startsWith('blob:')) URL.revokeObjectURL(a.href);
     a.href = URL.createObjectURL(recBlob); a.download = `meeting-${new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-')}.webm`;
-    $('m-rec-save').classList.toggle('hidden', !me?.host); $('m-rec-msg').textContent = ''; $('m-rec-panel').classList.remove('hidden');
+    $('m-rec-save').classList.toggle('hidden', !me?.host); $('m-rec-msg').textContent = srvSaved; $('m-rec-panel').classList.remove('hidden');
   };
   recorder.start(2000); $('m-rec-badge').classList.remove('hidden'); $('m-rec').textContent = 'Stop recording';
   say('Recording. Keep this tab open.');
