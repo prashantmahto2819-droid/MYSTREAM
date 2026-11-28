@@ -37,14 +37,14 @@
         <button data-nav="settings">Settings</button>
       </nav>
       <span id="who" class="muted"></span>
-      <button id="logout" class="ghost">Sign out</button>
+      <button id="lang-btn" class="ghost" type="button">हिंदी</button><button id="logout" class="ghost">Sign out</button>
     </header>
 
     <main class="grid">
       <section class="card wide" data-tab="home" id="home-card">
         <h2>Today</h2>
         <div class="tiles" id="home-tiles"></div>
-        <div class="row"><a class="btnlink" href="#studio">Open studio</a><button class="ghost" data-open="dlg-channel">+ Add channel</button><button class="ghost" data-open="dlg-event">+ New event</button></div>
+        <div class="row"><a class="btnlink" href="#studio">Open studio</a><a class="btnlink" href="/mobile.html">Go live from phone</a><button class="ghost" data-open="dlg-channel">+ Add channel</button><button class="ghost" data-open="dlg-event">+ New event</button></div>
       </section>
       <section class="card" data-tab="home">
         <h2>Coming up</h2>
@@ -520,6 +520,7 @@
   </div>
   <script src="/app.js?v=22" type="module"></script>
   <script src="/studio.js?v=20" type="module"></script>
+  <script src="/i18n.js?v=1" type="module"></script>
   <script src="/nav.js?v=13" type="module"></script>
 </body>
 </html>

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Go live from phone</title>
+  <link rel="stylesheet" href="/style.css?v=18">
+</head>
+<body>
+  <main class="card narrow top6">
+    <h1>Go live from your phone</h1>
+    <p id="p-login" class="muted hidden">Please <a href="/">log in on the dashboard</a> first, then open this page again.</p>
+    <div id="p-app" class="stack hidden">
+      <video id="p-video" class="gvid pvid" autoplay muted playsinline></video>
+      <div class="row"><button id="p-flip" class="ghost">Flip camera</button><button id="p-mic" class="ghost">Mute mic</button><span id="p-badge" class="badge">Off air</span><span id="p-time" class="sub"></span></div>
+      <div id="p-dests" class="stack"></div>
+      <label>Quality <select id="p-quality"><option value="720">720p (good internet)</option><option value="480" selected>480p (mobile data)</option></select></label>
+      <div class="row"><button id="p-start">Go live</button><button id="p-stop" class="danger hidden">Stop</button></div>
+      <p id="p-msg" class="sub"></p>
+      <p class="sub">Hold the phone the way you want viewers to see it before you press Go live. Keep this page open; the screen stays on while live.</p>
+    </div>
+  </main>
+  <script src="/mobile.js?v=1" type="module"></script>
+</body>
+</html>

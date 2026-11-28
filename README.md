@@ -281,3 +281,9 @@ Browsers get credentials that expire after 6 hours; the relay refuses to forward
 
 ## Clips and video download
 Videos & schedule -> **Make clip** on any ready video: start time, length (3-180 s) and optional **vertical 9:16** (centre crop, 720x1280) for Shorts / Reels. The clip appears in the list; **Download** saves any ready video to your computer. One clip is made at a time.
+
+## Go live from a phone
+`https://your-domain/mobile.html` (link on the Home tab): camera + mic straight to your ticked destinations, flip camera, 480p/720p, portrait or landscape as you hold the phone. Works in Chrome on Android; iPhone Safari cannot (it records MP4, the server expects WebM).
+
+## Hindi interface
+The **हिंदी / English** button in the top bar switches the dashboard's main labels and buttons to Hindi (kept in that browser). Long help texts and the studio's detailed controls stay in English.

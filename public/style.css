@@ -199,3 +199,4 @@ dialog.modal::backdrop { background:rgba(3,5,10,.65); backdrop-filter:blur(5px);
 
 .pollrow { display:flex; flex-direction:column; gap:4px; }
 .pollrow progress { width:100%; height:8px; }
+.pvid { aspect-ratio:auto; max-height:60vh; object-fit:contain; }
