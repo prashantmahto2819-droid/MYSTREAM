@@ -21,7 +21,8 @@ import { Notifier } from './notify.js';
 import { Recorder } from './recorder.js';
 import { relayEventHandler, playerEventHandler, recorderEventHandler, standbyEventHandler } from './alerts.js';
 import { Standby } from './standby.js';
-import { validateEvent, newSlug, embedUrl, clean, EventReminders, normalizePhone } from './events.js';
+import { validateEvent, newSlug, embedUrl, clean, EventReminders, normalizePhone, parseEmbed } from './events.js';
+import { DailyDigest } from './digest.js';
 import { makeOAuth, OAuthError } from './oauth.js';
 import {
   PRESETS, cleanPlatform, validateRtmpUrl, validateStreamKey,
@@ -259,6 +260,7 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
       if (p !== '' && !/^\+?\d{8,15}$/.test(p)) throw new HttpError(400, 'Enter the number with country code, e.g. 919876543210');
       store.updateUser(user.id, { phone: p });
     }
+    if (b.digest !== undefined) store.updateUser(user.id, { digest: !!b.digest });
     if (b.standby !== undefined) store.updateUser(user.id, { standby: !!b.standby });
     if (b.standby_text !== undefined) store.updateUser(user.id, { standbyText: String(b.standby_text).trim().slice(0, 80) });
     if (b.standby_minutes !== undefined) {
@@ -394,7 +396,7 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
 
   route('GET', '/api/me/settings', async (_req, res, { user }) => {
     const u = store.getUser(user.id);
-    send(res, 200, { phone: u.phone, record: !!u.record, standby: !!u.standby, standby_text: u.standby_text, standby_minutes: u.standby_minutes, alertsConfigured: !!cfg.alertUrl, recordingKeepDays: cfg.recordingKeepDays });
+    send(res, 200, { phone: u.phone, digest: !!u.digest, record: !!u.record, standby: !!u.standby, standby_text: u.standby_text, standby_minutes: u.standby_minutes, alertsConfigured: !!cfg.alertUrl, recordingKeepDays: cfg.recordingKeepDays });
   });
 
   // ---------- password + API keys (browser session only) ----------
@@ -641,7 +643,7 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
   };
   const scheduleView = (s) => ({
     id: s.id, user_id: s.user_id, title: s.title, status: s.status, error: s.error, start_at: s.start_at,
-    loop_count: s.loop_count, delete_after: !!s.delete_after, dest_ids: s.dest_ids, started_at: s.started_at,
+    loop_count: s.loop_count, repeat: s.repeat || '', delete_after: !!s.delete_after, dest_ids: s.dest_ids, started_at: s.started_at,
     ended_at: s.ended_at, videos: s.video_ids.map((id) => store.getVideo(id)?.title || '(deleted)'),
   });
 
@@ -691,9 +693,11 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
 
     const title = validateName(b.title || videos[0].title, 'Title');
     if (!title.ok) throw new HttpError(400, title.error);
+    const repeat = ['daily', 'weekly'].includes(b.repeat) ? b.repeat : '';
+    if (repeat && loops === 0) throw new HttpError(400, 'A daily / weekly live cannot also run "until stopped". Set Repeat to 1 or more.');
     const id = store.createSchedule({
       userId: user.id, title: title.value, videoIds: ids, startAt, loopCount: loops,
-      destIds, deleteAfter: b.delete_after === undefined ? true : !!b.delete_after,
+      destIds, deleteAfter: repeat ? false : (b.delete_after === undefined ? true : !!b.delete_after), repeat,
     });
     store.addActivity(user.id, 'schedule_created', `${title.value} @ ${new Date(startAt).toISOString()}`);
     send(res, 201, { schedule: scheduleView(store.getSchedule(id)) });
@@ -1002,6 +1006,26 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
   }, { auth: false });
   route('GET', '/api/ice', async (_req, res) => send(res, 200, { iceServers: iceServers(cfg) }));
 
+  // One click: create the live on a connected channel for this event, add it as a destination and put its link on the event page.
+  route('POST', '/api/events/:id/create-live', async (req, res, ctx) => {
+    needSession(ctx); needOAuth();
+    const e = ownedEvent(ctx.user, ctx.params.id);
+    const b = await readJson(req);
+    const c = store.getConnection(Number(b.connection));
+    if (!c || c.user_id !== e.user_id) throw new HttpError(404, 'Channel not found');
+    if (store.countDestinations(e.user_id) >= cfg.maxDestinationsPerUser) throw new HttpError(400, `Limit reached (${cfg.maxDestinationsPerUser} destinations)`);
+    const privacy = ['public', 'unlisted', 'private'].includes(b.privacy) ? b.privacy : 'unlisted';
+    let made;
+    try { made = await oauth.create(c, { title: e.title, privacy, startAt: e.start_at > Date.now() + 60000 ? e.start_at : null, description: e.description }); } catch (err) { oauthError(err); }
+    const url = validateRtmpUrl(made.rtmpUrl); const key = validateStreamKey(made.streamKey);
+    if (!url.ok || !key.ok) throw new HttpError(502, 'The platform returned an unusable stream address.');
+    const id = store.createDestination({ userId: e.user_id, name: made.name.slice(0, 80), platform: cleanPlatform(made.platform), rtmpUrl: url.url, keyEnc: vault.encrypt(key.key) });
+    const embed = parseEmbed(made.watchUrl || '');
+    if (embed?.type) store.setEventEmbed(e.id, embed.type, embed.ref);
+    store.addActivity(ctx.user.id, 'live_created', `${made.name} (event)`);
+    send(res, 201, { destination: destView(store.getDestination(id)), watch_url: made.watchUrl, linked: !!embed?.type, event: eventView(store.getEvent(e.id)) });
+  });
+
   // ---------- replay on the event page (own player), edit meeting, WhatsApp invites ----------
   const REPLAY_TYPES = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm' };
   const replayFile = (e) => {
@@ -1194,6 +1218,8 @@ async function main() {
   player.start();
   processor.resume();
   recorder.start();
+  const digest = new DailyDigest({ store, notifier });
+  digest.start();
   const reminders = new EventReminders({ store, notifier, baseUrl: cfg.publicBaseUrl });
   reminders.start();
 
@@ -1225,6 +1251,7 @@ async function main() {
     player.shutdown();
     recorder.shutdown();
     reminders.stop();
+    digest.stop();
     processor.shutdown();
     await relay.shutdown();
     server.close(() => process.exit(0));

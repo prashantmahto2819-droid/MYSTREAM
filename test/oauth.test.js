@@ -253,3 +253,17 @@ test('updateLive: changes YouTube title and Twitch title', async () => {
   assert.ok(t.log.some(([m, u, b]) => m === 'PATCH' && u.includes('/helix/channels') && JSON.parse(b).title === 'T2'));
   await assert.rejects(() => t.oauth.updateLive({ provider: 'facebook' }, { title: 'x' }), /YouTube and Twitch/);
 });
+
+test('event: one click creates the live on a channel, adds the destination and links the event page', async () => {
+  const t = await boot();
+  const st = new URL(t.oauth.authUrl('twitch', t.uid)).searchParams.get('state');
+  await t.oauth.handleCallback('twitch', { code: 'c', state: st }, t.uid);
+  const conn = t.store.listConnections(t.uid)[0];
+  const ev = await (await t.call('POST', '/api/events', { title: 'Town hall', start_at: Date.now() + 3600_000 })).json();
+  assert.equal((await t.call('POST', `/api/events/${ev.id}/create-live`, { connection: 999 })).status, 404);
+  const r = await t.call('POST', `/api/events/${ev.id}/create-live`, { connection: conn.id });
+  assert.equal(r.status, 201); const j = await r.json();
+  assert.equal(j.linked, true); assert.equal(j.event.embed_type, 'twitch'); assert.equal(j.event.embed_ref, 'prashant');
+  assert.equal(j.destination.platform, 'twitch');
+  assert.ok(t.log.some(([m, u, b]) => m === 'PATCH' && u.includes('/helix/channels') && JSON.parse(b).title === 'Town hall'));
+});

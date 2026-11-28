@@ -293,3 +293,9 @@ The **हिंदी / English** button in the top bar switches the dashboard's
 - **Edit meeting**: change the name, passcode (or remove it) and waiting room of an existing room.
 - **WhatsApp invite** (meetings and events): type up to 30 numbers; the link is sent through the alert gateway, one every 3 seconds, 5 batches per hour. Needs `ALERT_WEBHOOK_URL`. The passcode is not included in the message.
 - **Reactions** in meetings: 👍 👏 ❤️ 😂 🎉 show on the person's tile for a few seconds.
+
+## More automation
+- **Create live on channel** (Events): one click creates the live on a connected YouTube / Facebook / Twitch channel with the event's title and time, adds it to Destinations and puts its link on the event page.
+- **Repeating schedules**: a scheduled video live can run again **every day** or **every week** at the same time. When a run ends the next one is planned; cancelling a planned run ends the series. Repeating lives never delete their video.
+- **Morning WhatsApp summary** (Settings): once a day after 9:00 IST you get yesterday's lives / minutes / peak viewers and today's events. Nothing is sent on days with nothing to report.
+- **Hindi for viewers**: the event page and the meeting page have the हिंदी / English button too; browsers set to Hindi start in Hindi.

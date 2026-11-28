@@ -169,6 +169,9 @@ export function openDb(dir) {
   if (!mcols.includes('waiting')) db.exec('ALTER TABLE meetings ADD COLUMN waiting INTEGER NOT NULL DEFAULT 0');
   const dcols = db.prepare('PRAGMA table_info(destinations)').all().map((c) => c.name);
   if (!dcols.includes('group_name')) db.exec("ALTER TABLE destinations ADD COLUMN group_name TEXT NOT NULL DEFAULT ''");
+  if (!cols.includes('digest')) db.exec('ALTER TABLE users ADD COLUMN digest INTEGER NOT NULL DEFAULT 0');
+  const scols = db.prepare('PRAGMA table_info(schedules)').all().map((c) => c.name);
+  if (!scols.includes('repeat')) db.exec("ALTER TABLE schedules ADD COLUMN repeat TEXT NOT NULL DEFAULT ''");
   if (!cols.includes('readonly')) db.exec('ALTER TABLE users ADD COLUMN readonly INTEGER NOT NULL DEFAULT 0');
   if (!cols.includes('standby')) db.exec('ALTER TABLE users ADD COLUMN standby INTEGER NOT NULL DEFAULT 0');
   if (!cols.includes('standby_text')) db.exec("ALTER TABLE users ADD COLUMN standby_text TEXT NOT NULL DEFAULT ''");
@@ -232,6 +235,7 @@ function makeStore(db) {
       if (f.standbyText !== undefined) q('UPDATE users SET standby_text=? WHERE id=?').run(f.standbyText, id);
       if (f.standbyMinutes !== undefined) q('UPDATE users SET standby_minutes=? WHERE id=?').run(f.standbyMinutes, id);
       if (f.role !== undefined) q('UPDATE users SET role=? WHERE id=?').run(f.role, id);
+      if (f.digest !== undefined) q('UPDATE users SET digest=? WHERE id=?').run(f.digest ? 1 : 0, id);
       if (f.readonly !== undefined) q('UPDATE users SET readonly=? WHERE id=?').run(f.readonly ? 1 : 0, id);
       if (f.active !== undefined) q('UPDATE users SET active=? WHERE id=?').run(f.active ? 1 : 0, id);
       if (f.passwordHash !== undefined) q('UPDATE users SET password_hash=? WHERE id=?').run(f.passwordHash, id);
@@ -315,10 +319,10 @@ function makeStore(db) {
       q("SELECT * FROM videos WHERE status IN ('uploading','failed') AND created_at < datetime('now', ?)").all(olderThanSql),
 
     // ---- schedules ----
-    createSchedule({ userId, title, videoIds, startAt, loopCount, destIds, deleteAfter }) {
-      const r = q(`INSERT INTO schedules (user_id,title,video_ids,start_at,loop_count,dest_ids,delete_after)
-                   VALUES (?,?,?,?,?,?,?)`).run(userId, title, JSON.stringify(videoIds), startAt, loopCount,
-        destIds ? JSON.stringify(destIds) : null, deleteAfter ? 1 : 0);
+    createSchedule({ userId, title, videoIds, startAt, loopCount, destIds, deleteAfter, repeat = '' }) {
+      const r = q(`INSERT INTO schedules (user_id,title,video_ids,start_at,loop_count,dest_ids,delete_after,repeat)
+                   VALUES (?,?,?,?,?,?,?,?)`).run(userId, title, JSON.stringify(videoIds), startAt, loopCount,
+        destIds ? JSON.stringify(destIds) : null, deleteAfter ? 1 : 0, repeat);
       return Number(r.lastInsertRowid);
     },
     getSchedule: (id) => parseSchedule(q('SELECT * FROM schedules WHERE id = ?').get(id)),
@@ -415,6 +419,7 @@ function makeStore(db) {
       q(`UPDATE events SET title=?, description=?, start_at=?, embed_type=?, embed_ref=?, ask_phone=?, remind_minutes=?, reminded=0 WHERE id=?`)
         .run(f.title, f.description, f.startAt, f.embedType, f.embedRef, f.askPhone, f.remindMinutes, id);
     },
+    setEventEmbed: (id, type, ref) => q('UPDATE events SET embed_type = ?, embed_ref = ? WHERE id = ?').run(type, ref, id),
     setEventReplay: (id, videoId) => q('UPDATE events SET replay_video_id = ? WHERE id = ?').run(videoId ?? null, id),
     deleteEvent: (id) => q('DELETE FROM events WHERE id = ?').run(id),
     listEventsToRemind: (now) => q('SELECT * FROM events WHERE reminded = 0 AND start_at > ? AND start_at - remind_minutes * 60000 <= ?').all(now, now),

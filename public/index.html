@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Vivid Stream</title>
-  <link rel="stylesheet" href="/style.css?v=18">
+  <link rel="stylesheet" href="/style.css?v=19">
 </head>
 <body>
   <main id="login" class="card narrow hidden">
@@ -316,6 +316,7 @@
 
       <section class="card" data-tab="settings">
         <h2>Settings</h2>
+        <label class="switch"><input type="checkbox" id="digest-toggle"> Morning WhatsApp summary (yesterday's lives, today's events)</label>
         <label class="switch"><input type="checkbox" id="record-toggle"> Record my OBS lives <span id="record-note" class="sub"></span></label>
         <div class="stack">
           <label class="switch"><input type="checkbox" id="standby-toggle"> If OBS drops, show a standby screen (keeps YouTube/Facebook live)</label>
@@ -402,6 +403,7 @@
           <fieldset><legend>Videos (played in the order you tick them)</legend><div id="sched-videos" class="checks"></div></fieldset>
           <label>Start time (your local time) <input name="start" id="sched-start" type="datetime-local" required></label>
           <label>Repeat <input name="loops" type="number" min="0" max="50" value="1"></label>
+          <label>Run again <select name="repeat"><option value="">Only once</option><option value="daily">Every day at this time</option><option value="weekly">Every week at this time</option></select></label>
           <p class="sub">0 = keep repeating until you stop it (24x7 channel).</p>
           <fieldset><legend>Send to</legend><div id="sched-dests" class="checks"></div></fieldset>
           <p class="sub">If none is ticked, all enabled destinations are used.</p>
@@ -540,9 +542,9 @@
 </div><div class="modal-foot"><button class="ghost" data-close>Close</button><button id="oauth-save">Save</button><button id="oauth-go" class="hidden">Connect now</button></div></dialog>
   <div id="toasts" popover="manual"></div>
   </div>
-  <script src="/app.js?v=23" type="module"></script>
+  <script src="/app.js?v=24" type="module"></script>
   <script src="/studio.js?v=21" type="module"></script>
-  <script src="/i18n.js?v=1" type="module"></script>
+  <script src="/i18n.js?v=2" type="module"></script>
   <script src="/nav.js?v=13" type="module"></script>
 </body>
 </html>

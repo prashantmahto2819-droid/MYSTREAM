@@ -228,7 +228,7 @@ async function refreshSchedules() {
   const cls = { scheduled: 'starting', running: 'live', done: '', failed: 'error', missed: 'error', cancelled: '' };
   $('schedule-list').replaceChildren(...schedules.map((s) => el('li', {},
     el('div', { class: 'grow' }, s.title,
-      el('div', { class: 'sub' }, `${fmtTime(s.start_at)} · ${s.videos.join(', ')}${s.loop_count === 0 ? ' · repeats until stopped' : s.loop_count > 1 ? ` · ×${s.loop_count}` : ''}`),
+      el('div', { class: 'sub' }, `${fmtTime(s.start_at)} · ${s.videos.join(', ')}${s.loop_count === 0 ? ' · repeats until stopped' : s.loop_count > 1 ? ` · ×${s.loop_count}` : ''}${s.repeat ? ` · every ${s.repeat === 'weekly' ? 'week' : 'day'}` : ''}`),
       s.error ? el('div', { class: 'sub err-text' }, s.error) : ''),
     el('span', { class: `badge ${cls[s.status]}` }, label[s.status]),
     s.status === 'scheduled' || s.status === 'running'
@@ -313,7 +313,7 @@ $('schedule-form').addEventListener('submit', async (e) => {
   try {
     await api('POST', '/api/schedules', {
       title: f.get('title') || undefined, video_ids: pickedVideos, start_at: new Date(f.get('start')).getTime(),
-      loop_count: Number(f.get('loops')), dest_ids, delete_after: f.get('delete_after') === 'on',
+      loop_count: Number(f.get('loops')), repeat: f.get('repeat') || '', dest_ids, delete_after: f.get('delete_after') === 'on',
     });
     pickedVideos = [];
     $('sched-videos').dataset.sig = '';
@@ -450,6 +450,18 @@ async function refreshEvents() {
       el('button', { class: 'ghost', onclick: async (ev) => { try { await navigator.clipboard.writeText(url); ev.target.textContent = 'Copied'; setTimeout(() => { ev.target.textContent = 'Copy link'; }, 1200); } catch { prompt('Copy this link', url); } } }, 'Copy link'),
       el('button', { class: 'ghost', onclick: () => { const link = prompt('Live link (YouTube / Twitch / Facebook)', ''); if (link === null) return; api('PUT', `/api/events/${e.id}`, { embed_url: link, title: e.title, description: e.description, start_at: e.start_at, ask_phone: e.ask_phone, remind_minutes: e.remind_minutes }).then(refreshEvents).catch((err) => alert(err.message)); } }, 'Set live link'),
       el('button', { class: 'ghost', onclick: () => openEventLive(e) }, 'Q&A and polls'),
+      el('button', { class: 'ghost', onclick: async (ev) => {
+        try {
+          const { connections } = await api('GET', '/api/connections');
+          if (!connections.length) return alert('Connect a channel first: Destinations > + Add channel.');
+          const pick = connections.length === 1 ? connections[0] : connections[Number(prompt(`Which channel?\n${connections.map((c, i) => `${i + 1}. ${c.account_name} (${c.provider})`).join('\n')}`, '1')) - 1];
+          if (!pick) return;
+          ev.target.disabled = true;
+          const r = await api('POST', `/api/events/${e.id}/create-live`, { connection: pick.id });
+          alert(r.linked ? 'Live created. It is added to Destinations and its link is on the event page.' : 'Live created and added to Destinations. Set the live link on the event yourself.');
+          await refresh();
+        } catch (err) { alert(err.message); } finally { ev.target.disabled = false; }
+      } }, 'Create live on channel'),
       el('button', { class: 'ghost', onclick: () => openReplay(e) }, e.replay_video_id ? 'Replay: on' : 'Replay'),
       el('button', { class: 'ghost', onclick: () => openInvite(`/api/events/${e.id}/invite`, e.title) }, 'WhatsApp invite'),
       el('a', { class: 'btnlink', href: `/api/events/${e.id}/registrations.csv` }, 'Attendance list'),
@@ -483,6 +495,7 @@ async function loadSettings() {
   const s = await api('GET', '/api/me/settings');
   $('phone').value = s.phone || '';
   $('phone-note').textContent = s.alertsConfigured ? '' : 'WhatsApp alerts are not set up on the server yet.';
+  $('digest-toggle').checked = !!s.digest;
   $('record-toggle').checked = !!s.record;
   $('record-note').textContent = `(kept ${s.recordingKeepDays} days)`;
   $('standby-toggle').checked = !!s.standby;
@@ -524,6 +537,9 @@ $('standby-save').addEventListener('click', async () => {
 });
 $('standby-stop').addEventListener('click', async () => {
   try { await api('POST', '/api/standby/stop'); await refresh(); } catch (err) { alert(err.message); }
+});
+$('digest-toggle').addEventListener('change', async (e) => {
+  try { await api('PATCH', '/api/me', { digest: e.target.checked }); } catch (err) { alert(err.message); e.target.checked = !e.target.checked; }
 });
 $('record-toggle').addEventListener('change', async (e) => {
   try { await api('PATCH', '/api/me', { record: e.target.checked }); } catch (err) { alert(err.message); e.target.checked = !e.target.checked; }

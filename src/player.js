@@ -115,6 +115,14 @@ export class SchedulePlayer {
   finish(s, status, error, wasStarted) {
     this.store.updateSchedule(s.id, { status, error, endedAt: this.now() });
     if (status === 'done' && s.delete_after) this.cleanupVideos(s);
+    // Daily / weekly repeats: plan the next run (cancelling a run ends the series).
+    if (s.repeat && status !== 'cancelled') {
+      const step = (s.repeat === 'weekly' ? 7 : 1) * 86400000;
+      let next = s.start_at + step; while (next <= this.now()) next += step;
+      try {
+        this.store.createSchedule({ userId: s.user_id, title: s.title, videoIds: s.video_ids, startAt: next, loopCount: s.loop_count, destIds: s.dest_ids, deleteAfter: false, repeat: s.repeat });
+      } catch (e) { this.log.error?.(`could not plan the next repeat: ${e.message}`); }
+    }
     this.onEvent({ type: status, schedule: { ...s, status, error }, userId: s.user_id, wasStarted });
   }
 
