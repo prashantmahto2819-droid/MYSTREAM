@@ -1,5 +1,5 @@
 // Tabs: one topic per screen, remembered in the URL hash.
-const tabs = ['home', 'studio', 'destinations', 'videos', 'recordings', 'activity', 'settings'];
+const tabs = ['home', 'studio', 'meetings', 'destinations', 'videos', 'recordings', 'activity', 'settings'];
 function show(id) {
   if (!tabs.includes(id)) id = 'home';
   for (const sec of document.querySelectorAll('[data-tab]')) sec.classList.toggle('off', sec.dataset.tab !== id);

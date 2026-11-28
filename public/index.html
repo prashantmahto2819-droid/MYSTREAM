@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Vivid Stream</title>
-  <link rel="stylesheet" href="/style.css?v=15">
+  <link rel="stylesheet" href="/style.css?v=16">
 </head>
 <body>
   <main id="login" class="card narrow hidden">
@@ -29,6 +29,7 @@
       <nav id="nav">
         <button data-nav="home">Home</button>
         <button data-nav="studio">Go live</button>
+        <button data-nav="meetings">Meetings</button>
         <button data-nav="destinations">Destinations</button>
         <button data-nav="videos">Videos &amp; schedule</button>
         <button data-nav="recordings">Recordings</button>
@@ -246,6 +247,14 @@
         </div>
       </section>
 
+      <section class="card wide" data-tab="meetings" id="meetings-card">
+        <h2>Meetings</h2>
+        <p class="muted">Video meeting rooms for up to 8 people. People join from a link, no account needed. Inside the room you can record the session and, if you want, go live as a webinar on your destinations.</p>
+        <ul id="meeting-list" class="list"></ul>
+        <p id="meeting-empty" class="muted hidden">No meeting rooms yet.</p>
+        <button data-open="dlg-meeting">+ New meeting</button>
+      </section>
+
       <section class="card" data-tab="destinations" id="connect-card">
         <h2>Channels</h2>
         <p class="muted">Connect YouTube, Facebook Pages or Twitch once and create a live with one click: the stream key is made and added for you. Any other platform works with its RTMP address.</p>
@@ -400,6 +409,14 @@
           <p id="sched-error" class="error"></p>
         </form>
 </div></dialog>
+  <dialog class="modal" id="dlg-meeting"><div class="modal-head"><h2>New meeting</h2><button class="ghost" data-close aria-label="Close">&times;</button></div><div class="modal-body">
+<form id="meeting-form" class="stack">
+          <label>Meeting name <input name="title" maxlength="100" required></label>
+          <label>Planned start (optional, shown to people who open the link) <input name="start" type="datetime-local"></label>
+          <button type="submit">Create room</button>
+          <p id="meeting-error" class="error"></p>
+        </form>
+</div></dialog>
   <dialog class="modal" id="dlg-event"><div class="modal-head"><h2>New event</h2><button class="ghost" data-close aria-label="Close">&times;</button></div><div class="modal-body">
 <form id="event-form" class="stack">
           <label>Title <input name="title" maxlength="100" required></label>
@@ -474,7 +491,7 @@
 </div><div class="modal-foot"><button class="ghost" data-close>Close</button><button id="oauth-save">Save</button><button id="oauth-go" class="hidden">Connect now</button></div></dialog>
   <div id="toasts" popover="manual"></div>
   </div>
-  <script src="/app.js?v=17" type="module"></script>
+  <script src="/app.js?v=18" type="module"></script>
   <script src="/studio.js?v=18" type="module"></script>
   <script src="/nav.js?v=13" type="module"></script>
 </body>

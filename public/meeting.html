@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meeting</title>
+  <link rel="stylesheet" href="/style.css?v=16">
+</head>
+<body class="mbody">
+  <main id="m-lobby" class="card narrow top6">
+    <h1 id="m-title">Meeting</h1>
+    <p id="m-info" class="muted">Allow camera and microphone. Use headphones to avoid echo.</p>
+    <video id="m-preview" class="gvid" autoplay muted playsinline></video>
+    <label>Your name <input id="m-name" maxlength="40" placeholder="Your name"></label>
+    <div class="row"><button id="m-join">Join meeting</button></div>
+    <p id="m-msg" class="sub"></p>
+  </main>
+
+  <div id="m-room" class="mroom hidden">
+    <header class="mbar">
+      <strong id="m-room-title"></strong>
+      <span id="m-count" class="badge"></span>
+      <span id="m-rec-badge" class="badge error hidden">REC</span>
+      <span id="m-live-badge" class="badge live hidden">LIVE</span>
+      <span class="grow"></span>
+      <button id="m-copy" class="ghost">Copy invite link</button>
+    </header>
+    <div class="mmain">
+      <div id="m-grid" class="mgrid c1"></div>
+      <aside id="m-side" class="mside hidden">
+        <h3>Chat</h3>
+        <ul id="m-chat" class="list scroll"></ul>
+        <form id="m-chat-form" class="row"><input id="m-chat-text" maxlength="500" placeholder="Message"><button>Send</button></form>
+      </aside>
+    </div>
+    <footer class="mctl-bar">
+      <button id="m-mic">Mute</button>
+      <button id="m-cam">Camera off</button>
+      <button id="m-share" class="ghost">Share screen</button>
+      <button id="m-hand" class="ghost">Raise hand</button>
+      <button id="m-chat-btn" class="ghost">Chat</button>
+      <span class="host-only hidden row">
+        <button id="m-muteall" class="ghost">Mute all</button>
+        <button id="m-lock" class="ghost">Lock room</button>
+        <button id="m-rec" class="ghost">Record</button>
+        <button id="m-golive" class="ghost">Go live (webinar)</button>
+        <button id="m-end" class="danger">End for all</button>
+      </span>
+      <button id="m-leave" class="danger">Leave</button>
+    </footer>
+    <section id="m-live-panel" class="card mlive hidden">
+      <h3>Go live as a webinar</h3>
+      <p class="muted">Everyone in this meeting appears on the stream. Keep this tab open and visible while live.</p>
+      <div id="m-dests" class="stack"></div>
+      <label>Quality <select id="m-quality"><option value="720">720p</option><option value="480">480p</option><option value="1080">1080p</option></select></label>
+      <div class="row"><button id="m-live-start">Start live</button><button id="m-live-stop" class="danger hidden">Stop live</button><button id="m-live-close" class="ghost">Close</button></div>
+      <p id="m-live-msg" class="sub"></p>
+    </section>
+    <section id="m-rec-panel" class="card mlive hidden">
+      <h3>Recording is ready</h3>
+      <div class="row"><a id="m-rec-dl" class="btnlink" download>Download</a><button id="m-rec-save" class="ghost">Save to Videos (stream or schedule later)</button><button id="m-rec-close" class="ghost">Close</button></div>
+      <p id="m-rec-msg" class="sub"></p>
+    </section>
+    <p id="m-room-msg" class="sub mmsg"></p>
+  </div>
+  <canvas id="m-canvas" width="1280" height="720" class="hidden"></canvas>
+  <script src="/meeting.js?v=1" type="module"></script>
+</body>
+</html>

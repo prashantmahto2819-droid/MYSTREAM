@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import { attachStudio } from './studio.js';
 import { attachGuests } from './guests.js';
+import { attachMeetings, newMeetingSlug, MAX_PEOPLE } from './meetings.js';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadConfig } from './config.js';
@@ -808,6 +809,40 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
     send(res, 201, { ok: true });
   }, { auth: false });
 
+
+  // ---------- meetings ----------
+  let meetingsApi = null;
+  const meetingView = (m) => ({ id: m.id, slug: m.slug, path: `/m/${m.slug}`, title: m.title, start_at: m.start_at, live: !!meetingsApi?.live(m.slug), people: meetingsApi?.count(m.slug) || 0, max: MAX_PEOPLE });
+  const ownedMeeting = (user, id) => {
+    const m = store.getMeeting(Number(id));
+    if (!m || (m.user_id !== user.id && user.role !== 'admin')) throw new HttpError(404, 'Not found');
+    return m;
+  };
+  route('GET', '/api/meetings', async (_req, res, { user }) => send(res, 200, store.listMeetings(user.role === 'admin' ? null : user.id).map(meetingView)));
+  route('POST', '/api/meetings', async (req, res, ctx) => {
+    needSession(ctx);
+    const b = await readJson(req);
+    const title = clean(b.title, 100);
+    if (!title) throw new HttpError(400, 'Meeting name is required');
+    const startAt = b.start_at == null || b.start_at === '' ? null : Number(b.start_at);
+    if (startAt != null && !Number.isFinite(startAt)) throw new HttpError(400, 'Start time is not valid');
+    const id = store.createMeeting({ userId: ctx.user.id, slug: newMeetingSlug(), title, startAt });
+    store.addActivity(ctx.user.id, 'meeting_created', title);
+    send(res, 201, meetingView(store.getMeeting(id)));
+  });
+  route('DELETE', '/api/meetings/:id', async (_req, res, ctx) => {
+    needSession(ctx);
+    const m = ownedMeeting(ctx.user, ctx.params.id);
+    meetingsApi?.close(m.slug);
+    store.deleteMeeting(m.id);
+    send(res, 200, { ok: true });
+  });
+  route('GET', '/api/public/meeting/:slug', async (_req, res, { params }) => {
+    const m = store.getMeetingBySlug(params.slug);
+    if (!m) throw new HttpError(404, 'Meeting not found');
+    send(res, 200, { title: m.title, start_at: m.start_at, live: !!meetingsApi?.live(m.slug), people: meetingsApi?.count(m.slug) || 0, max: MAX_PEOPLE });
+  }, { auth: false });
+
   // ---------- static files ----------
   const serveStatic = (req, res) => {
     const urlPath = new URL(req.url, 'http://x').pathname;
@@ -828,6 +863,12 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
     res.setHeader('content-security-policy', "default-src 'self'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'");
     try {
       const pathname = new URL(req.url, 'http://x').pathname;
+      if ((req.method === 'GET' || req.method === 'HEAD') && /^\/m\/[a-z0-9]{3,20}$/.test(pathname)) {
+        res.setHeader('content-security-policy', "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'");
+        res.setHeader('permissions-policy', 'camera=(self), microphone=(self), display-capture=(self)');
+        res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' });
+        return fs.createReadStream(path.join(PUBLIC_DIR, 'meeting.html')).pipe(res);
+      }
       if ((req.method === 'GET' || req.method === 'HEAD') && /^\/e\/[a-z0-9]{3,20}$/.test(pathname)) {
         // Public event page: may embed YouTube / Twitch / Facebook players.
         res.setHeader('content-security-policy', "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; frame-src https://www.youtube.com https://player.twitch.tv https://www.facebook.com; frame-ancestors 'none'");
@@ -864,6 +905,7 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
   });
 
   server.studio = attachStudio(server, { store, relay, cfg, spawn, parseCookies, log });
+  meetingsApi = server.meetings = attachMeetings(server, { store, parseCookies, log });
   guestsApi = server.guests = attachGuests(server, { store, parseCookies, log });
   server.on('upgrade', (req, socket) => { // nobody claimed it
     if (!req.wsHandled) { socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); socket.destroy(); }

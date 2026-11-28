@@ -249,3 +249,10 @@ Studio -> Tools -> **Change live title**: pick the connected YouTube or Twitch c
 
 ## Home tab
 The dashboard now opens on **Home**: OBS live status, destinations on/live, upcoming events and registrations, the next planned events / scheduled video lives, and setup progress.
+
+## Meetings
+Dashboard -> **Meetings** -> "+ New meeting" gives a room link `https://your-domain/m/<code>`. You (logged in) are the host; everyone else joins from the link without an account (up to 8 people, everyone sees and hears everyone).
+- In the room: mic / camera, screen share, raise hand, chat, pin a person. Host: mute all or one person, remove, lock the room, end for everyone.
+- **Record** (host): records everyone in one video (grid, or the pinned / screen-sharing person large). When you stop you can **Download** it or **Save to Videos**, where it can be played live to your destinations or scheduled like any video.
+- **Go live (webinar)** (host): sends that same mixed picture and sound to the destinations you tick (YouTube, Facebook, Twitch, RTMP).
+- Limits: it is a peer-to-peer call (STUN only, no TURN relay), so a few strict office/mobile networks may not connect. The host's tab must stay open and visible while recording or live. Guests can only join while the host is in the room.

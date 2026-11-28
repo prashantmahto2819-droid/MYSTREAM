@@ -126,7 +126,7 @@ async function refresh() {
     }));
     $('analytics-total').textContent = `Total: ${an.totals.lives} lives, ${an.totals.minutes} minutes streamed from the browser studio.${an.totals.peak ? ` Best viewer peak: ${an.totals.peak}.` : ''}`;
   } catch { /* analytics is optional */ }
-  await Promise.all([refreshVideos(), refreshSchedules(), refreshStorage(), refreshRecordings(), refreshEvents(), refreshReadiness()]);
+  await Promise.all([refreshVideos(), refreshSchedules(), refreshStorage(), refreshRecordings(), refreshEvents(), refreshMeetings(), refreshReadiness()]);
   renderScheduleChoices(s.destinations);
   if (me.role === 'admin') await refreshUsers();
 }
@@ -308,6 +308,30 @@ $('schedule-form').addEventListener('submit', async (e) => {
     closeDlg('dlg-schedule');
     await refresh();
   } catch (err) { $('sched-error').textContent = err.message; }
+});
+
+// ---- Meetings ----
+async function refreshMeetings() {
+  const list = await api('GET', '/api/meetings');
+  $('meeting-list').replaceChildren(...list.map((m) => {
+    const url = `${location.origin}${m.path}`;
+    return el('li', {},
+      el('div', { class: 'grow' }, m.title,
+        el('div', { class: 'sub' }, m.live ? `In progress · ${m.people}/${m.max} in the room` : (m.start_at ? `Planned ${new Date(m.start_at).toLocaleString()}` : 'Not started')),
+        el('div', { class: 'sub' }, url)),
+      el('a', { class: 'btnlink', href: m.path, target: '_blank', rel: 'noopener' }, m.live ? 'Open room' : 'Start meeting'),
+      el('button', { class: 'ghost', onclick: async (ev) => { try { await navigator.clipboard.writeText(url); ev.target.textContent = 'Copied'; setTimeout(() => { ev.target.textContent = 'Copy link'; }, 1200); } catch { prompt('Copy this link', url); } } }, 'Copy link'),
+      el('button', { class: 'danger', onclick: async () => { if (!confirm(`Delete "${m.title}"? People inside are disconnected.`)) return; try { await api('DELETE', `/api/meetings/${m.id}`); await refreshMeetings(); } catch (err) { alert(err.message); } } }, 'Delete'));
+  }));
+  $('meeting-empty').classList.toggle('hidden', list.length > 0);
+}
+$('meeting-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); $('meeting-error').textContent = '';
+  const f = new FormData(e.target);
+  try {
+    await api('POST', '/api/meetings', { title: f.get('title'), start_at: f.get('start') ? new Date(f.get('start')).getTime() : null });
+    e.target.reset(); closeDlg('dlg-meeting'); await refreshMeetings();
+  } catch (err) { $('meeting-error').textContent = err.message; }
 });
 
 // ---- Events (public watch pages) ----

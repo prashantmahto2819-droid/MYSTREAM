@@ -76,6 +76,14 @@ CREATE TABLE IF NOT EXISTS recordings (
   started_at INTEGER NOT NULL,
   ended_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS meetings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  slug TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  start_at INTEGER,
+  created_at INTEGER NOT NULL DEFAULT (strftime('%s','now') * 1000)
+);
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -335,6 +343,13 @@ function makeStore(db) {
     deleteRecording: (id) => q('DELETE FROM recordings WHERE id = ?').run(id),
     listOpenRecordings: () => q("SELECT * FROM recordings WHERE status = 'recording'").all(),
     listOldRecordings: (olderThanMs) => q("SELECT * FROM recordings WHERE status = 'done' AND ended_at < ?").all(olderThanMs),
+
+    // ---- meetings ----
+    createMeeting: ({ userId, slug, title, startAt }) => Number(q('INSERT INTO meetings (user_id,slug,title,start_at) VALUES (?,?,?,?)').run(userId, slug, title, startAt ?? null).lastInsertRowid),
+    getMeeting: (id) => q('SELECT * FROM meetings WHERE id = ?').get(id),
+    getMeetingBySlug: (slug) => q('SELECT * FROM meetings WHERE slug = ?').get(slug),
+    listMeetings: (userId) => (userId == null ? q('SELECT * FROM meetings ORDER BY id DESC LIMIT 100').all() : q('SELECT * FROM meetings WHERE user_id = ? ORDER BY id DESC LIMIT 100').all(userId)),
+    deleteMeeting: (id) => q('DELETE FROM meetings WHERE id = ?').run(id),
 
     // ---- events (public watch pages) ----
     createEvent({ userId, slug, title, description, startAt, embedType, embedRef, askPhone, remindMinutes }) {
