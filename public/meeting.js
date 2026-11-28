@@ -3,7 +3,8 @@
 const $ = (id) => document.getElementById(id);
 const slug = location.pathname.split('/').pop();
 const HDR = { 'content-type': 'application/json', 'x-requested-with': 'vivid' };
-const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
+let ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
+let needsCode = false;
 const W = 1280; const H = 720;
 
 let ws = null; let me = null; let media = null; let camTrack = null; let screenStream = null;
@@ -19,6 +20,8 @@ async function lobby() {
   const r = await fetch(`/api/public/meeting/${slug}`, { headers: { 'x-requested-with': 'vivid' } });
   if (!r.ok) { $('m-title').textContent = 'Meeting not found'; $('m-join').disabled = true; return; }
   const m = await r.json(); $('m-title').textContent = m.title; document.title = m.title;
+  needsCode = !!m.needs_code; $('m-code-row').classList.toggle('hidden', !needsCode);
+  try { const i = await fetch(`/api/public/ice?room=${slug}`, { headers: { 'x-requested-with': 'vivid' } }); if (i.ok) ICE = (await i.json()).iceServers; } catch { /* STUN only */ }
   if (m.start_at) $('m-info').textContent = `Starts ${new Date(m.start_at).toLocaleString()}. Allow camera and microphone. Use headphones to avoid echo.`;
   try { const me2 = await fetch('/api/me', { credentials: 'same-origin', headers: { 'x-requested-with': 'vivid' } }); if (me2.ok) { const u = await me2.json(); $('m-name').value = u.name || u.user?.name || ''; } } catch { /* guest */ }
   try {
@@ -29,18 +32,35 @@ async function lobby() {
   }
 }
 
-$('m-join').addEventListener('click', () => {
+$('m-join').addEventListener('click', async () => {
   if (!media) return say('Allow microphone access first (refresh and allow).');
+  const name = $('m-name').value.trim() || 'Guest'; const code = $('m-code').value.trim();
+  if (needsCode && code) {
+    const c = await fetch(`/api/public/meeting/${slug}/check`, { method: 'POST', headers: HDR, body: JSON.stringify({ code }) }).catch(() => null);
+    if (c && !c.ok) return say((await c.json().catch(() => ({}))).error || 'Wrong passcode');
+  }
   $('m-join').disabled = true; say('Joining…');
-  const name = $('m-name').value.trim() || 'Guest';
-  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/meeting/ws?room=${encodeURIComponent(slug)}&name=${encodeURIComponent(name)}`);
-  ws.onerror = () => { say('Could not join. The host may not have started the meeting yet, the room is locked or full.'); $('m-join').disabled = false; };
-  ws.onclose = () => { if (me) { leaveUi('Disconnected from the meeting.'); } };
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/meeting/ws?room=${encodeURIComponent(slug)}&name=${encodeURIComponent(name)}&code=${encodeURIComponent(code)}`);
+  ws.onerror = () => { say(needsCode && !code ? 'Enter the passcode (the host can also join first from the dashboard).' : 'Could not join. The host may not have started the meeting yet, the room is locked or full.'); $('m-join').disabled = false; };
+  ws.onclose = () => { if (me) leaveUi('Disconnected from the meeting.'); else if (waitingIn) { waitingIn = false; say('The host did not let you in, or the meeting ended.'); } };
   ws.onmessage = (ev) => onMsg(JSON.parse(ev.data));
 });
 
 // ---------- signalling ----------
+let waitingIn = false;
+function knock(k) {
+  if ($(`knock-${k.id}`)) return;
+  const row = document.createElement('div'); row.className = 'row knock'; row.id = `knock-${k.id}`;
+  const t = document.createElement('span'); t.textContent = `${k.name} wants to join`;
+  const yes = document.createElement('button'); yes.textContent = 'Admit'; yes.addEventListener('click', () => send({ type: 'admit', to: k.id }));
+  const no = document.createElement('button'); no.className = 'danger'; no.textContent = 'Deny'; no.addEventListener('click', () => send({ type: 'deny', to: k.id }));
+  row.append(t, yes, no); $('m-knocks').append(row);
+}
 function onMsg(m) {
+  if (m.type === 'waiting') { waitingIn = true; return say('Waiting for the host to let you in…'); }
+  if (m.type === 'denied') { waitingIn = false; $('m-join').disabled = true; return say('The host did not let you in.'); }
+  if (m.type === 'knock') return knock(m);
+  if (m.type === 'knock-gone') return $(`knock-${m.id}`)?.remove();
   if (m.type === 'welcome') return enter(m, $('m-name').value.trim() || 'Guest');
   if (m.type === 'joined') { peers.set(m.id, mkPeer(m.id, m.name, m.host)); layout(); return; } // they will call us
   if (m.type === 'left') return dropPeer(m.id);
@@ -51,12 +71,12 @@ function onMsg(m) {
   if (m.type === 'mute') { if (micOn) toggleMic(); say('The host muted you.'); return; }
   if (m.type === 'locked') { locked = m.on; $('m-lock').textContent = locked ? 'Unlock room' : 'Lock room'; return; }
   if (m.type === 'kicked') return leaveUi('You were removed by the host.');
-  if (m.type === 'ended') return leaveUi('The host ended the meeting.');
+  if (m.type === 'ended') { if (!me) { waitingIn = false; return say('The meeting ended.'); } return leaveUi('The host ended the meeting.'); }
   if (m.type === 'error') return say(m.message);
 }
 
 function enter(m, name) {
-  me = { id: m.id, host: m.host, name }; locked = m.locked;
+  me = { id: m.id, host: m.host, name }; locked = m.locked; waitingIn = false; $('m-knocks').replaceChildren(); (m.waiting || []).forEach(knock);
   $('m-lobby').classList.add('hidden'); $('m-room').classList.remove('hidden'); $('m-room-title').textContent = m.title;
   document.querySelectorAll('.host-only').forEach((e) => e.classList.toggle('hidden', !m.host));
   $('m-lock').textContent = locked ? 'Unlock room' : 'Lock room';

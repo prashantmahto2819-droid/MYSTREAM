@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Vivid Stream</title>
-  <link rel="stylesheet" href="/style.css?v=16">
+  <link rel="stylesheet" href="/style.css?v=17">
 </head>
 <body>
   <main id="login" class="card narrow hidden">
@@ -413,6 +413,8 @@
 <form id="meeting-form" class="stack">
           <label>Meeting name <input name="title" maxlength="100" required></label>
           <label>Planned start (optional, shown to people who open the link) <input name="start" type="datetime-local"></label>
+          <label>Passcode (optional, 4+ characters) <input name="passcode" maxlength="32" autocomplete="off"></label>
+          <label class="switch"><input type="checkbox" name="waiting"> Waiting room: I let each person in</label>
           <button type="submit">Create room</button>
           <p id="meeting-error" class="error"></p>
         </form>
@@ -491,8 +493,8 @@
 </div><div class="modal-foot"><button class="ghost" data-close>Close</button><button id="oauth-save">Save</button><button id="oauth-go" class="hidden">Connect now</button></div></dialog>
   <div id="toasts" popover="manual"></div>
   </div>
-  <script src="/app.js?v=18" type="module"></script>
-  <script src="/studio.js?v=18" type="module"></script>
+  <script src="/app.js?v=19" type="module"></script>
+  <script src="/studio.js?v=19" type="module"></script>
   <script src="/nav.js?v=13" type="module"></script>
 </body>
 </html>

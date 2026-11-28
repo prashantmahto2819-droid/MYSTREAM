@@ -648,7 +648,7 @@ function renderGuests() {
 }
 function newGuest(id, name) {
   if (guests.has(id)) return guests.get(id);
-  const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] });
+  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
   const g = { name, pc, video: null };
   pc.onicecandidate = (e) => { if (e.candidate) hostWs?.send(JSON.stringify({ to: id, signal: { candidate: e.candidate } })); };
   pc.ontrack = (e) => {
@@ -749,6 +749,8 @@ function pickMime() {
   return '';
 }
 
+let ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
+fetch('/api/ice', { credentials: 'same-origin', headers: { 'x-requested-with': 'vivid' } }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j?.iceServers) ICE_SERVERS = j.iceServers; }).catch(() => {});
 let savedDests = null;
 try { const v = JSON.parse(localStorage.getItem('vs_dests') || 'null'); if (Array.isArray(v) && v.length) savedDests = new Set(v.map(String)); } catch { /* ignore */ }
 async function loadDests() {

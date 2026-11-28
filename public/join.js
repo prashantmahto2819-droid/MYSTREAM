@@ -27,7 +27,9 @@ async function join() {
 }
 
 async function start() {
-  pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] });
+  let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
+  try { const r = await fetch(`/api/public/ice?token=${encodeURIComponent(token)}`, { headers: { 'x-requested-with': 'vivid' } }); if (r.ok) iceServers = (await r.json()).iceServers; } catch { /* STUN only */ }
+  pc = new RTCPeerConnection({ iceServers });
   for (const t of media.getTracks()) pc.addTrack(t, media);
   for (const x of pc.getTransceivers()) if (x.sender.track?.kind === 'video') x.direction = 'sendrecv'; // lets the host send the live output back
   pc.onicecandidate = (e) => { if (e.candidate) ws.send(JSON.stringify({ signal: { candidate: e.candidate } })); };

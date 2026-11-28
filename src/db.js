@@ -128,6 +128,9 @@ export function openDb(dir) {
   const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!cols.includes('phone')) db.exec("ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
   if (!cols.includes('record')) db.exec('ALTER TABLE users ADD COLUMN record INTEGER NOT NULL DEFAULT 0');
+  const mcols = db.prepare('PRAGMA table_info(meetings)').all().map((c) => c.name);
+  if (!mcols.includes('passcode_hash')) db.exec("ALTER TABLE meetings ADD COLUMN passcode_hash TEXT NOT NULL DEFAULT ''");
+  if (!mcols.includes('waiting')) db.exec('ALTER TABLE meetings ADD COLUMN waiting INTEGER NOT NULL DEFAULT 0');
   const dcols = db.prepare('PRAGMA table_info(destinations)').all().map((c) => c.name);
   if (!dcols.includes('group_name')) db.exec("ALTER TABLE destinations ADD COLUMN group_name TEXT NOT NULL DEFAULT ''");
   if (!cols.includes('standby')) db.exec('ALTER TABLE users ADD COLUMN standby INTEGER NOT NULL DEFAULT 0');
@@ -345,7 +348,7 @@ function makeStore(db) {
     listOldRecordings: (olderThanMs) => q("SELECT * FROM recordings WHERE status = 'done' AND ended_at < ?").all(olderThanMs),
 
     // ---- meetings ----
-    createMeeting: ({ userId, slug, title, startAt }) => Number(q('INSERT INTO meetings (user_id,slug,title,start_at) VALUES (?,?,?,?)').run(userId, slug, title, startAt ?? null).lastInsertRowid),
+    createMeeting: ({ userId, slug, title, startAt, passcodeHash = '', waiting = 0 }) => Number(q('INSERT INTO meetings (user_id,slug,title,start_at,passcode_hash,waiting) VALUES (?,?,?,?,?,?)').run(userId, slug, title, startAt ?? null, passcodeHash, waiting ? 1 : 0).lastInsertRowid),
     getMeeting: (id) => q('SELECT * FROM meetings WHERE id = ?').get(id),
     getMeetingBySlug: (slug) => q('SELECT * FROM meetings WHERE slug = ?').get(slug),
     listMeetings: (userId) => (userId == null ? q('SELECT * FROM meetings ORDER BY id DESC LIMIT 100').all() : q('SELECT * FROM meetings WHERE user_id = ? ORDER BY id DESC LIMIT 100').all(userId)),

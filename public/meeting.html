@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Meeting</title>
-  <link rel="stylesheet" href="/style.css?v=16">
+  <link rel="stylesheet" href="/style.css?v=17">
 </head>
 <body class="mbody">
   <main id="m-lobby" class="card narrow top6">
@@ -12,6 +12,7 @@
     <p id="m-info" class="muted">Allow camera and microphone. Use headphones to avoid echo.</p>
     <video id="m-preview" class="gvid" autoplay muted playsinline></video>
     <label>Your name <input id="m-name" maxlength="40" placeholder="Your name"></label>
+    <label id="m-code-row" class="hidden">Passcode <input id="m-code" maxlength="32" autocomplete="off"></label>
     <div class="row"><button id="m-join">Join meeting</button></div>
     <p id="m-msg" class="sub"></p>
   </main>
@@ -25,6 +26,7 @@
       <span class="grow"></span>
       <button id="m-copy" class="ghost">Copy invite link</button>
     </header>
+    <div id="m-knocks"></div>
     <div class="mmain">
       <div id="m-grid" class="mgrid c1"></div>
       <aside id="m-side" class="mside hidden">
@@ -64,6 +66,6 @@
     <p id="m-room-msg" class="sub mmsg"></p>
   </div>
   <canvas id="m-canvas" width="1280" height="720" class="hidden"></canvas>
-  <script src="/meeting.js?v=1" type="module"></script>
+  <script src="/meeting.js?v=2" type="module"></script>
 </body>
 </html>

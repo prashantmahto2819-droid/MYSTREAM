@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import { attachStudio } from './studio.js';
 import { attachGuests } from './guests.js';
-import { attachMeetings, newMeetingSlug, MAX_PEOPLE } from './meetings.js';
+import { attachMeetings, newMeetingSlug, MAX_PEOPLE, iceServers, hashCode } from './meetings.js';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadConfig } from './config.js';
@@ -180,6 +180,7 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
       { id: 'channels', ok: conns.length > 0, title: 'A YouTube / Facebook / Twitch channel is connected (one-click keys, chat, viewers)', fix: 'Destinations tab -> + Add channel.' },
       { id: 'baseurl', ok: !!base, title: 'Site address (PUBLIC_BASE_URL / https) is set', fix: 'Set PUBLIC_BASE_URL in .env (https://your-domain) or save it in the Add channel setup popup.' },
       { id: 'alerts', ok: !!cfg.alertUrl, title: 'WhatsApp alert endpoint is configured', fix: 'Set ALERT_WEBHOOK_URL (your Vivid Relay send address) in .env.' },
+      { id: 'turn', ok: !!(cfg.turnHost && cfg.turnSecret), title: 'TURN relay is set (meetings and guests connect on every network)', fix: 'Set TURN_HOST, TURN_SECRET and COMPOSE_PROFILES=turn in .env (README: TURN relay).' },
       { id: 'phone', ok: !!user.phone, title: 'Your phone number is saved for alerts', fix: 'Settings tab -> WhatsApp alerts -> save your number with country code.' },
       { id: 'record', ok: !!user.record, title: 'Recording of OBS lives is on (backup copy)', fix: 'Settings tab -> turn on recording.' },
       { id: 'https', ok: base ? base.startsWith('https://') : false, title: 'Dashboard is served over https', fix: 'Put Cloudflare Tunnel or Caddy in front so the address starts with https://.' },
@@ -812,7 +813,7 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
 
   // ---------- meetings ----------
   let meetingsApi = null;
-  const meetingView = (m) => ({ id: m.id, slug: m.slug, path: `/m/${m.slug}`, title: m.title, start_at: m.start_at, live: !!meetingsApi?.live(m.slug), people: meetingsApi?.count(m.slug) || 0, max: MAX_PEOPLE });
+  const meetingView = (m) => ({ id: m.id, slug: m.slug, path: `/m/${m.slug}`, title: m.title, start_at: m.start_at, live: !!meetingsApi?.live(m.slug), people: meetingsApi?.count(m.slug) || 0, max: MAX_PEOPLE, has_code: !!m.passcode_hash, waiting: !!m.waiting });
   const ownedMeeting = (user, id) => {
     const m = store.getMeeting(Number(id));
     if (!m || (m.user_id !== user.id && user.role !== 'admin')) throw new HttpError(404, 'Not found');
@@ -826,7 +827,10 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
     if (!title) throw new HttpError(400, 'Meeting name is required');
     const startAt = b.start_at == null || b.start_at === '' ? null : Number(b.start_at);
     if (startAt != null && !Number.isFinite(startAt)) throw new HttpError(400, 'Start time is not valid');
-    const id = store.createMeeting({ userId: ctx.user.id, slug: newMeetingSlug(), title, startAt });
+    const code = String(b.passcode ?? '').trim();
+    if (code && (code.length < 4 || code.length > 32)) throw new HttpError(400, 'Passcode must be 4 to 32 characters');
+    const slug = newMeetingSlug();
+    const id = store.createMeeting({ userId: ctx.user.id, slug, title, startAt, passcodeHash: code ? hashCode(slug, code) : '', waiting: !!b.waiting });
     store.addActivity(ctx.user.id, 'meeting_created', title);
     send(res, 201, meetingView(store.getMeeting(id)));
   });
@@ -840,8 +844,25 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
   route('GET', '/api/public/meeting/:slug', async (_req, res, { params }) => {
     const m = store.getMeetingBySlug(params.slug);
     if (!m) throw new HttpError(404, 'Meeting not found');
-    send(res, 200, { title: m.title, start_at: m.start_at, live: !!meetingsApi?.live(m.slug), people: meetingsApi?.count(m.slug) || 0, max: MAX_PEOPLE });
+    send(res, 200, { title: m.title, start_at: m.start_at, live: !!meetingsApi?.live(m.slug), people: meetingsApi?.count(m.slug) || 0, max: MAX_PEOPLE, needs_code: !!m.passcode_hash, waiting: !!m.waiting });
   }, { auth: false });
+  // Lets the join page say "wrong passcode" before it opens the connection (same attempt limit as the room itself).
+  route('POST', '/api/public/meeting/:slug/check', async (req, res, { params }) => {
+    const m = store.getMeetingBySlug(params.slug);
+    if (!m) throw new HttpError(404, 'Meeting not found');
+    const r = meetingsApi.checkCode(m, (await readJson(req)).code, clientIp(req));
+    if (r === 'limited') throw new HttpError(429, 'Too many wrong passcodes. Try again in 10 minutes.');
+    if (r !== 'ok') throw new HttpError(401, 'Wrong passcode');
+    send(res, 200, { ok: true });
+  }, { auth: false });
+  // ICE (STUN / TURN) servers: for a known meeting room or guest invite, or any signed-in user.
+  route('GET', '/api/public/ice', async (req, res) => {
+    const q = new URL(req.url, 'http://x').searchParams;
+    const known = (q.get('room') && store.getMeetingBySlug(q.get('room'))) || (q.get('token') && guestsApi?.rooms.has(q.get('token')));
+    if (!known) throw new HttpError(404, 'Not found');
+    send(res, 200, { iceServers: iceServers(cfg) });
+  }, { auth: false });
+  route('GET', '/api/ice', async (_req, res) => send(res, 200, { iceServers: iceServers(cfg) }));
 
   // ---------- static files ----------
   const serveStatic = (req, res) => {
@@ -905,7 +926,7 @@ export function createApp({ cfg, store, relay, internalToken, processor, player,
   });
 
   server.studio = attachStudio(server, { store, relay, cfg, spawn, parseCookies, log });
-  meetingsApi = server.meetings = attachMeetings(server, { store, parseCookies, log });
+  meetingsApi = server.meetings = attachMeetings(server, { store, parseCookies, clientIp });
   guestsApi = server.guests = attachGuests(server, { store, parseCookies, log });
   server.on('upgrade', (req, socket) => { // nobody claimed it
     if (!req.wsHandled) { socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); socket.destroy(); }

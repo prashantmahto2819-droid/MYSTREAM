@@ -40,6 +40,11 @@ export function loadConfig(e = process.env) {
     twitchClientId: e.TWITCH_CLIENT_ID || '',
     twitchClientSecret: e.TWITCH_CLIENT_SECRET || '',
 
+    // TURN relay for meetings / guests (optional, see README): the server's public IP and a shared secret
+    turnHost: e.TURN_HOST || '',
+    turnSecret: e.TURN_SECRET || '',
+    turnPort: Number(e.TURN_PORT || 3478),
+
     // recording of lives
     recordingKeepDays: Number(e.RECORDING_KEEP_DAYS || 7),
     recordingMaxHours: Number(e.RECORDING_MAX_HOURS || 6),

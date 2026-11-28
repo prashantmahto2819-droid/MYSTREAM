@@ -6,6 +6,7 @@ import { openDb } from '../src/db.js';
 import { makeVault, hashPassword } from '../src/crypto.js';
 import { createApp } from '../src/server.js';
 import { RelayManager } from '../src/relay.js';
+import { iceServers } from '../src/meetings.js';
 
 function masked(payload) {
   const body = Buffer.from(payload); const mask = crypto.randomBytes(4);
@@ -100,4 +101,47 @@ test('meetings: rooms, page, signalling, chat, host controls, lock and limit', a
   assert.equal((await api(t, 'DELETE', `/api/meetings/${mk.id}`, { cookie: t.cookie(t.other) })).status, 404);
   assert.equal((await api(t, 'DELETE', `/api/meetings/${mk.id}`, { cookie: c })).status, 200);
   for (const s of all) s.destroy();
+});
+
+test('meetings: passcode and waiting room', async () => {
+  const t = await boot(); const c = t.cookie(t.uid);
+  assert.equal((await api(t, 'POST', '/api/meetings', { cookie: c, body: { title: 'x', passcode: '12' } })).status, 400);
+  const mk = await (await api(t, 'POST', '/api/meetings', { cookie: c, body: { title: 'Board', passcode: 'chai1234', waiting: true } })).json();
+  assert.equal(mk.has_code, true); assert.equal(mk.waiting, true);
+  const pub = await (await api(t, 'GET', `/api/public/meeting/${mk.slug}`)).json();
+  assert.equal(pub.needs_code, true); assert.equal(pub.passcode_hash, undefined);
+  assert.equal((await api(t, 'POST', `/api/public/meeting/${mk.slug}/check`, { body: { code: 'nope' } })).status, 401);
+  assert.equal((await api(t, 'POST', `/api/public/meeting/${mk.slug}/check`, { body: { code: 'chai1234' } })).status, 200);
+  const url = (extra = '') => `/api/meeting/ws?room=${mk.slug}${extra}`;
+  const host = await ws(t, url('&name=H'), { cookie: c }); assert.equal(host.status, 101, 'host needs no passcode');
+  assert.equal((await ws(t, url('&name=R&code=bad'))).status, 401);
+  const g = await ws(t, url('&name=Ravi&code=chai1234')); assert.equal(g.status, 101); await sleep(40);
+  assert.deepEqual(g.msgs[0], { type: 'waiting' });
+  const k = host.msgs.at(-1); assert.equal(k.type, 'knock'); assert.equal(k.name, 'Ravi');
+  g.send({ type: 'chat', text: 'let me in' }); await sleep(30);
+  assert.ok(!host.msgs.some((m) => m.type === 'chat'), 'waiting people cannot talk into the room');
+  host.send({ type: 'admit', to: k.id }); await sleep(40);
+  assert.equal(g.msgs.at(-1).type, 'welcome'); assert.equal(g.msgs.at(-1).peers.length, 1);
+  assert.ok(host.msgs.some((m) => m.type === 'joined' && m.name === 'Ravi'));
+  const g2 = await ws(t, url('&name=Spam&code=chai1234')); await sleep(40);
+  host.send({ type: 'deny', to: host.msgs.filter((m) => m.type === 'knock').at(-1).id }); await sleep(40);
+  assert.equal(g2.msgs.at(-1).type, 'denied');
+  // wrong passcodes are limited per address
+  for (let i = 0; i < 8; i++) await ws(t, url('&code=x' + i));
+  assert.equal((await ws(t, url('&code=chai1234'))).status, 429);
+  for (const s of all) s.destroy();
+});
+
+test('ice: STUN only by default, TURN with short-lived credentials when configured', async () => {
+  assert.equal(iceServers({}).length, 1);
+  const now = 1_800_000_000_000;
+  const [, turn] = iceServers({ turnHost: '203.0.113.9', turnSecret: 'sekret', turnPort: 3478 }, now);
+  assert.deepEqual(turn.urls, ['turn:203.0.113.9:3478?transport=udp', 'turn:203.0.113.9:3478?transport=tcp']);
+  assert.equal(turn.username, `${now / 1000 + 21600}:vs`);
+  assert.equal(turn.credential, crypto.createHmac('sha1', 'sekret').update(turn.username).digest('base64'));
+  const t = await boot();
+  assert.equal((await api(t, 'GET', '/api/public/ice?room=nope')).status, 404);
+  assert.equal((await api(t, 'GET', '/api/ice')).status, 401);
+  const mk = await (await api(t, 'POST', '/api/meetings', { cookie: t.cookie(t.uid), body: { title: 'x' } })).json();
+  assert.equal((await (await api(t, 'GET', `/api/public/ice?room=${mk.slug}`)).json()).iceServers.length, 1);
 });

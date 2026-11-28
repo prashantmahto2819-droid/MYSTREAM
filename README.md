@@ -256,3 +256,16 @@ Dashboard -> **Meetings** -> "+ New meeting" gives a room link `https://your-dom
 - **Record** (host): records everyone in one video (grid, or the pinned / screen-sharing person large). When you stop you can **Download** it or **Save to Videos**, where it can be played live to your destinations or scheduled like any video.
 - **Go live (webinar)** (host): sends that same mixed picture and sound to the destinations you tick (YouTube, Facebook, Twitch, RTMP).
 - Limits: it is a peer-to-peer call (STUN only, no TURN relay), so a few strict office/mobile networks may not connect. The host's tab must stay open and visible while recording or live. Guests can only join while the host is in the room.
+
+## Meeting passcode and waiting room
+When you create a meeting you can set a **passcode** (4+ characters; the host never needs it) and turn on the **waiting room**: each person waits until the host presses Admit (or Deny). Wrong passcodes are limited to 8 per 10 minutes per address.
+
+## TURN relay (meetings / guests on every network)
+Without it calls are direct (STUN) and fail on some strict office or mobile networks. To enable the bundled coturn relay, add to `.env`:
+```
+TURN_HOST=<this server's public IP, not the Cloudflare address>
+TURN_SECRET=<output of: openssl rand -hex 24>
+COMPOSE_PROFILES=turn
+```
+Open in the firewall (Hetzner Cloud Firewall and ufw if used): **3478 TCP + UDP** and **49160-49200 UDP**. Then `docker compose up -d --build`.
+Browsers get credentials that expire after 6 hours; the relay refuses to forward into private networks. Relayed calls use this server's bandwidth (about 1-2 Mbit/s per relayed person).
