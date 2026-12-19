@@ -68,7 +68,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Runs a server call and shows a readable message if it fails; 401 sends the user back to sign in. */
-    private fun run(block: suspend () -> Unit): Job = lifecycleScope.launch {
+    private fun task(block: suspend () -> Unit): Job = lifecycleScope.launch {
         try { block() } catch (e: Api.ApiError) {
             if (e.status == 401) { Api.sid = ""; goLogin() } else toast(e.message)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -82,7 +82,7 @@ class MainActivity : AppCompatActivity() {
     private fun load() {
         job?.cancel()
         refresh.isRefreshing = true
-        job = run {
+        job = task {
             when (tab) {
                 TAB_DEST -> showDestinations(Api.obj("GET", "/api/status"))
                 TAB_EVENTS -> showEvents(Api.arr("/api/events"))
@@ -135,7 +135,7 @@ class MainActivity : AppCompatActivity() {
             addView(label(Api.server, 13f, C_MUTED))
             addView(row().apply {
                 addView(button(t("Open full dashboard", "पूरा डैशबोर्ड खोलें")) { startActivity(Intent(Intent.ACTION_VIEW, MeetingActivity.uri("/"))) })
-                addView(button(t("Sign out", "लॉग आउट")) { run { Api.logout(); goLogin() } })
+                addView(button(t("Sign out", "लॉग आउट")) { task { Api.logout(); goLogin() } })
             })
         })
     }
@@ -199,7 +199,7 @@ class MainActivity : AppCompatActivity() {
         val key = input(t("Stream key", "स्ट्रीम की"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         AlertDialog.Builder(this).setTitle(t("Add destination", "डेस्टिनेशन जोड़ें")).setView(form(name, url, key))
             .setPositiveButton(t("Add", "जोड़ें")) { _, _ ->
-                run {
+                task {
                     Api.obj("POST", "/api/destinations", JSONObject().put("name", name.text.toString()).put("platform", "custom").put("rtmp_url", url.text.toString().trim()).put("stream_key", key.text.toString().trim()))
                     load()
                 }
@@ -235,7 +235,7 @@ class MainActivity : AppCompatActivity() {
                 DatePickerDialog(this, { _, y, m, d ->
                     TimePickerDialog(this, { _, h, min ->
                         c.set(y, m, d, h, min, 0)
-                        run {
+                        task {
                             Api.obj("POST", "/api/events", JSONObject().put("title", title.text.toString()).put("start_at", c.timeInMillis).put("embed_url", link.text.toString().trim()))
                             load()
                         }
@@ -274,7 +274,7 @@ class MainActivity : AppCompatActivity() {
         val waiting = CheckBox(this).apply { text = t("Waiting room: I let each person in", "वेटिंग रूम: हर व्यक्ति को मैं अंदर आने दूँ") }
         AlertDialog.Builder(this).setTitle(t("New meeting", "नई मीटिंग")).setView(form(title, code, waiting))
             .setPositiveButton(t("Create", "बनाएँ")) { _, _ ->
-                run {
+                task {
                     Api.obj("POST", "/api/meetings", JSONObject().put("title", title.text.toString()).put("passcode", code.text.toString().trim()).put("waiting", waiting.isChecked))
                     load()
                 }
