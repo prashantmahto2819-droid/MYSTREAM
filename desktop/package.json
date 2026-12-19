@@ -1,0 +1,25 @@
+{
+  "name": "vivid-stream-desktop",
+  "version": "1.0.0",
+  "description": "Vivid Stream for Windows: studio with screen / window / system-audio capture, tray and global hotkeys",
+  "author": "Vivid Stream",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.vividstream.desktop",
+    "productName": "Vivid Stream",
+    "files": ["main.js", "preload.js", "ui/**", "build/tray.png", "build/icon.png"],
+    "directories": { "output": "dist" },
+    "win": { "icon": "build/icon.ico", "artifactName": "VividStream-Setup-${version}.${ext}" },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "Vivid Stream" }
+  }
+}

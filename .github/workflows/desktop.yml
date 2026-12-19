@@ -1,0 +1,29 @@
+name: Windows app
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults: { run: { working-directory: desktop } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: node --check main.js && node --check preload.js
+      - run: npm run dist
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - uses: actions/upload-artifact@v4
+        with: { name: VividStream-Windows, path: desktop/dist/*.exe, if-no-files-found: error }
+      - name: Publish to the "apps" release
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view apps >/dev/null 2>&1 || gh release create apps --title "Vivid Stream apps" --notes "Latest Windows installer and Android APK, built from main."
+          gh release upload apps dist/*.exe --clobber
