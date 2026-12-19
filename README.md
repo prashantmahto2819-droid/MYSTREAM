@@ -299,3 +299,9 @@ The **हिंदी / English** button in the top bar switches the dashboard's
 - **Repeating schedules**: a scheduled video live can run again **every day** or **every week** at the same time. When a run ends the next one is planned; cancelling a planned run ends the series. Repeating lives never delete their video.
 - **Morning WhatsApp summary** (Settings): once a day after 9:00 IST you get yesterday's lives / minutes / peak viewers and today's events. Nothing is sent on days with nothing to report.
 - **Hindi for viewers**: the event page and the meeting page have the हिंदी / English button too; browsers set to Hindi start in Hindi.
+
+## Dashboard organisation
+- Menu in three groups: **Create** (Go live, Meetings, Events), **Library** (Videos, Recordings, Activity), **Setup** (Destinations, Settings). Events has its own tab.
+- **Setup guide**: a 4-step popup on first login (add channel, test live, WhatsApp alerts, team); open it again from Home.
+- **Hindi**: the हिंदी button now also covers the studio controls, help texts, popups and the setup checklist.
+- **Phones**: under 700 px the menu becomes a bottom tab bar, cards are one column, popups slide up from the bottom, buttons are finger-sized.

@@ -431,9 +431,28 @@ async function refreshHome(status) {
     $('home-setup').textContent = rd.done === rd.total ? 'Everything is set up.' : `${rd.done} of ${rd.total} ready. Finish the rest in Settings.`;
   } catch { /* the Home tab is optional */ }
 }
+// First-run guide: four steps with their live status. Opens by itself until a destination exists or the user dismisses it.
+let welcomeAuto = false;
+function showWelcome(r) {
+  const ok = Object.fromEntries(r.items.map((i) => [i.id, i.ok]));
+  const go = (tab) => () => { closeDlg('dlg-welcome'); location.hash = tab; };
+  const steps = [
+    { done: ok.destinations, title: 'Add where you stream', text: 'Connect YouTube / Facebook / Twitch, or paste an RTMP address and stream key.', btn: 'Add channel', act: () => { closeDlg('dlg-welcome'); location.hash = 'destinations'; $('dlg-channel').showModal(); } },
+    { done: false, title: 'Do a 2-minute test live', text: 'Open the studio, press "Camera + mic", then "Go live". Set the YouTube live to Unlisted for the test.', btn: 'Open studio', act: go('studio') },
+    { done: ok.alerts && ok.phone, title: 'WhatsApp alerts', text: 'Save your number so you are told when a live starts, stops or fails.', btn: 'Open settings', act: go('settings') },
+    { done: false, title: 'Add your team', text: 'Give each person their own login. Viewers can only look, operators can go live.', btn: 'Open team', act: go('settings') },
+  ];
+  $('welcome-steps').replaceChildren(...steps.map((x) => el('li', {},
+    el('div', { class: 'grow' }, el('strong', {}, x.title), ' ', x.done ? el('span', { class: 'badge live' }, 'Done') : '', el('div', { class: 'sub' }, x.text)),
+    el('button', { class: 'ghost', onclick: x.act }, x.btn))));
+  let never = false; try { never = localStorage.getItem('vs_wizard') === 'off'; } catch { /* ignore */ }
+  if (!welcomeAuto && !never && !ok.destinations && me && !me.readonly && !document.querySelector('dialog[open]')) { welcomeAuto = true; $('dlg-welcome').showModal(); }
+}
+$('welcome-never').addEventListener('click', () => { try { localStorage.setItem('vs_wizard', 'off'); } catch { /* ignore */ } closeDlg('dlg-welcome'); });
 async function refreshReadiness() {
   try {
     const r = await api('GET', '/api/readiness');
+    showWelcome(r);
     $('readiness').replaceChildren(el('li', {}, el('strong', { class: 'grow' }, `${r.done} of ${r.total} ready`)),
       ...r.items.map((i) => el('li', {}, el('span', { class: `badge ${i.ok ? 'live' : 'error'}` }, i.ok ? 'OK' : 'To do'),
         el('div', { class: 'grow' }, i.title, i.ok ? '' : el('div', { class: 'sub' }, i.fix)))));

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Vivid Stream</title>
-  <link rel="stylesheet" href="/style.css?v=19">
+  <link rel="stylesheet" href="/style.css?v=20">
 </head>
 <body>
   <main id="login" class="card narrow hidden">
@@ -27,14 +27,10 @@
     <header>
       <strong>Vivid Stream</strong>
       <nav id="nav">
-        <button data-nav="home">Home</button>
-        <button data-nav="studio">Go live</button>
-        <button data-nav="meetings">Meetings</button>
-        <button data-nav="destinations">Destinations</button>
-        <button data-nav="videos">Videos &amp; schedule</button>
-        <button data-nav="recordings">Recordings</button>
-        <button data-nav="activity">Activity</button>
-        <button data-nav="settings">Settings</button>
+        <span class="navgroup"><button data-nav="home">Home</button></span>
+        <span class="navgroup"><span class="navlabel">Create</span><button data-nav="studio">Go live</button><button data-nav="meetings">Meetings</button><button data-nav="events">Events</button></span>
+        <span class="navgroup"><span class="navlabel">Library</span><button data-nav="videos">Videos</button><button data-nav="recordings">Recordings</button><button data-nav="activity">Activity</button></span>
+        <span class="navgroup"><span class="navlabel">Setup</span><button data-nav="destinations">Destinations</button><button data-nav="settings">Settings</button></span>
       </nav>
       <span id="who" class="muted"></span>
       <button id="lang-btn" class="ghost" type="button">हिंदी</button><button id="logout" class="ghost">Sign out</button>
@@ -54,7 +50,7 @@
       <section class="card" data-tab="home">
         <h2>Setup</h2>
         <p id="home-setup" class="muted"></p>
-        <a class="btnlink" href="#settings">Open setup checklist</a>
+        <div class="row"><button class="ghost" data-open="dlg-welcome">Setup guide</button><a class="btnlink" href="#settings">Open setup checklist</a></div>
       </section>
 
       <section class="card wide hidden" id="standby-banner" data-tab="studio">
@@ -278,7 +274,7 @@
         <button data-open="dlg-dest" class="">+ Add destination</button>
       </section>
 
-      <section class="card" data-tab="destinations" id="events-card">
+      <section class="card wide" data-tab="events" id="events-card">
         <h2>Events (public watch page)</h2>
         <p class="muted">Share a link where people register, see a countdown and watch your live. Add your YouTube / Twitch / Facebook live link.</p>
         <ul id="event-list" class="list"></ul>
@@ -436,6 +432,11 @@
           <p id="clip-error" class="error"></p>
         </form>
 </div></dialog>
+  <dialog class="modal" id="dlg-welcome"><div class="modal-head"><h2>Welcome: 4 steps to your first live</h2><button class="ghost" data-close aria-label="Close">&times;</button></div><div class="modal-body">
+        <p class="muted">Do these once. You can open this guide again from Home.</p>
+        <ol id="welcome-steps" class="steps"></ol>
+        <div class="row"><button data-close>Close</button><button id="welcome-never" class="ghost">Do not show again</button></div>
+</div></dialog>
   <dialog class="modal" id="dlg-replay"><div class="modal-head"><h2>Event replay</h2><button class="ghost" data-close aria-label="Close">&times;</button></div><div class="modal-body">
         <p class="muted">After the event, people who open the event link see this video in the page's own player (no YouTube needed). Anyone with the link can watch it.</p>
         <label>Video <select id="replay-video"></select></label>
@@ -542,9 +543,9 @@
 </div><div class="modal-foot"><button class="ghost" data-close>Close</button><button id="oauth-save">Save</button><button id="oauth-go" class="hidden">Connect now</button></div></dialog>
   <div id="toasts" popover="manual"></div>
   </div>
-  <script src="/app.js?v=24" type="module"></script>
+  <script src="/app.js?v=25" type="module"></script>
   <script src="/studio.js?v=21" type="module"></script>
-  <script src="/i18n.js?v=2" type="module"></script>
-  <script src="/nav.js?v=13" type="module"></script>
+  <script src="/i18n.js?v=3" type="module"></script>
+  <script src="/nav.js?v=5" type="module"></script>
 </body>
 </html>
