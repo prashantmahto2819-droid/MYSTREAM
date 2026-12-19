@@ -305,3 +305,20 @@ The **हिंदी / English** button in the top bar switches the dashboard's
 - **Setup guide**: a 4-step popup on first login (add channel, test live, WhatsApp alerts, team); open it again from Home.
 - **Hindi**: the हिंदी button now also covers the studio controls, help texts, popups and the setup checklist.
 - **Phones**: under 700 px the menu becomes a bottom tab bar, cards are one column, popups slide up from the bottom, buttons are finger-sized.
+
+## Apps (Windows and Android)
+Both are built by GitHub Actions on every change and published on the repository's **apps** release:
+https://github.com/prashantmahto2819-droid/MYSTREAM/releases/tag/apps
+
+**Windows** (`desktop/`, Electron): asks for your dashboard address once, then shows the dashboard with extras a browser tab cannot do:
+- "Share screen" opens the app's own picker: any screen or a single window (game, PowerPoint), with a tick box for the **computer's sound**.
+- Tray icon (Studio / Meetings / Events / Stop the live / start with Windows), closes to the tray.
+- Hotkeys that work while another program is in front: Ctrl+Alt+1…9 scenes, Ctrl+Alt+M mute, Ctrl+Alt+S snapshot, Ctrl+Alt+←/→ media, Ctrl+Alt+X stop the live, Ctrl+Alt+V show/hide.
+- The PC is kept awake while the app runs. Camera / mic / screen permission is given only to your own server; other links open in the normal browser (so "Add channel" sign-in for YouTube / Facebook happens in the browser).
+- The installer is not code-signed, so Windows SmartScreen shows "unknown publisher": More info -> Run anyway. No virtual webcam (that needs a driver).
+
+**Android** (`android/`, Kotlin, native screens): sign in with your dashboard address, email and password (only the session is kept on the phone).
+- **Go live from the camera**: the phone's hardware encoder sends RTMP straight to your ingest address (the same path as OBS), so it goes to every destination that is switched on. Portrait or landscape, 480p / 720p / 1080p, flip camera, mute, auto-retry. Needs the RTMP port (1935) reachable from the internet, like OBS does.
+- Destinations (switch on/off, add RTMP, delete), Events (list, create, share link), Meetings (list, create, share; a room opens inside the app as the host, using the server's meeting page).
+- Hindi when the phone's language is Hindi.
+- The APK is debug-signed unless the repository secrets `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` are set. Without them each new build has a new signature: uninstall the old app before installing a newer APK.

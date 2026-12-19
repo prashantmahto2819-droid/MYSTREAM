@@ -466,7 +466,9 @@ const HI = {
 "Recording of OBS lives is on (backup copy)": "OBS लाइव की रिकॉर्डिंग चालू है (बैकअप कॉपी)",
 "Settings tab -> turn on recording.": "सेटिंग्स टैब -> रिकॉर्डिंग चालू करें.",
 "Dashboard is served over https": "डैशबोर्ड https पर चल रहा है",
-"Put Cloudflare Tunnel or Caddy in front so the address starts with https://.": "आगे Cloudflare Tunnel या Caddy लगाएँ ताकि पता https:// से शुरू हो."
+"Put Cloudflare Tunnel or Caddy in front so the address starts with https://.": "आगे Cloudflare Tunnel या Caddy लगाएँ ताकि पता https:// से शुरू हो.",
+"Android app": "Android ऐप",
+"Windows app": "Windows ऐप"
 };
 // No saved choice yet: follow the browser's language (Hindi browsers start in Hindi).
 let lang = 'en'; try { lang = localStorage.getItem('vs_lang') || ((navigator.language || '').toLowerCase().startsWith('hi') ? 'hi' : 'en'); } catch { /* ignore */ }
