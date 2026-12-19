@@ -1,0 +1,23 @@
+<resources>
+    <color name="vs_bg">#0B0D16</color>
+    <color name="vs_card">#141829</color>
+    <color name="vs_accent">#7C5CFF</color>
+    <color name="vs_text">#E8EAF3</color>
+    <color name="vs_muted">#9AA3C7</color>
+    <color name="vs_live">#FF4D4D</color>
+    <color name="vs_ok">#34D399</color>
+
+    <style name="Theme.Vivid" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/vs_accent</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSurface">@color/vs_card</item>
+        <item name="android:colorBackground">@color/vs_bg</item>
+        <item name="android:windowBackground">@color/vs_bg</item>
+        <item name="android:statusBarColor">@color/vs_bg</item>
+        <item name="android:navigationBarColor">@color/vs_card</item>
+    </style>
+    <style name="Theme.Vivid.Fullscreen" parent="Theme.Vivid">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>

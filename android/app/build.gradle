@@ -1,0 +1,54 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+// Release signing comes from the environment (CI secrets). Without it the build is debug-signed.
+def ksFile = System.getenv('VS_KEYSTORE_FILE')
+
+android {
+    namespace 'com.vividstream.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.vividstream.app'
+        minSdk 24
+        targetSdk 34
+        versionCode((System.getenv('VS_VERSION_CODE') ?: '1') as Integer)
+        versionName '1.0.0'
+    }
+    signingConfigs {
+        if (ksFile) {
+            release {
+                storeFile file(ksFile)
+                storePassword System.getenv('VS_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('VS_KEY_ALIAS')
+                keyPassword System.getenv('VS_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ksFile ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.4'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    // Native camera -> H.264/AAC -> RTMP (hardware encoder)
+    implementation 'com.github.pedroSG94.RootEncoder:library:2.4.5'
+}
