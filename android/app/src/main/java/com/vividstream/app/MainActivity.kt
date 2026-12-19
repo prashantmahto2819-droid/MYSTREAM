@@ -170,14 +170,14 @@ class MainActivity : AppCompatActivity() {
                     isChecked = d.optBoolean("enabled")
                     setOnCheckedChangeListener { v, checked ->
                         if (!v.isPressed) return@setOnCheckedChangeListener
-                        run { Api.obj("PATCH", "/api/destinations/${d.getInt("id")}", JSONObject().put("enabled", checked)) }
+                        task { Api.obj("PATCH", "/api/destinations/${d.getInt("id")}", JSONObject().put("enabled", checked)) }
                     }
                 })
                 addView(top)
                 addView(row().apply {
                     addView(button(t("Delete", "हटाएँ")) {
                         AlertDialog.Builder(this@MainActivity).setMessage(t("Delete \"${d.optString("name")}\"?", "\"${d.optString("name")}\" हटाएँ?"))
-                            .setPositiveButton(t("Delete", "हटाएँ")) { _, _ -> run { Api.call("DELETE", "/api/destinations/${d.getInt("id")}"); load() } }
+                            .setPositiveButton(t("Delete", "हटाएँ")) { _, _ -> task { Api.call("DELETE", "/api/destinations/${d.getInt("id")}"); load() } }
                             .setNegativeButton(t("Cancel", "रद्द करें"), null).show()
                     })
                 })
